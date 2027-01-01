@@ -63,7 +63,7 @@ describe('getSiteSettings — defaults on an empty collection', () => {
     const settings = await getSiteSettings();
     expect(settings.siteName).toBe('Abdullah Zakariyya');
     expect(settings.githubUrl).toBe('https://github.com');
-    expect(settings.contactEmail).toBe('hello@example.com');
+    expect(settings.contactEmail).toBe('abdullah@amuzed.org');
     expect(settings.defaultOgImage).toBe('');
     expect(typeof settings.siteDescription).toBe('string');
     expect(settings.siteDescription.length).toBeGreaterThan(0);
@@ -76,7 +76,7 @@ describe('updateSiteSettings — partial $set upsert (only provided fields chang
     expect(first.siteName).toBe('Custom Site');
     // Untouched fields fall back to model defaults (proves it was a $set, not a replace).
     expect(first.githubUrl).toBe('https://github.com');
-    expect(first.contactEmail).toBe('hello@example.com');
+    expect(first.contactEmail).toBe('abdullah@amuzed.org');
 
     // Read the persisted doc back through the model (bypasses any read cache).
     const doc = await SiteSettings.findOne({ key: 'site' }).lean();
