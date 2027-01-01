@@ -12,8 +12,14 @@ concurrency:
 
 jobs:
   verify:
-    name: install · typecheck · lint · build
+    name: install · typecheck · lint · test · build
     runs-on: ubuntu-latest
+    # The unit tests expect Mongo on localhost:27018 (see vitest.config.ts).
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27018:27017
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,6 +48,10 @@ jobs:
       # Hard gate. eslint must pass. No soft-fail / continue-on-error.
       - name: Lint
         run: pnpm lint
+
+      # Hard gate. Runs against the Mongo service above, in a throwaway database.
+      - name: Unit tests
+        run: pnpm test
 
       # The full `next build` needs the frontend entrypoint (src/app/layout.tsx +
       # globals.css), which is frontend-dev (public)'s slice. Until it lands there
