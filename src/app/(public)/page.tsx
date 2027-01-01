@@ -40,7 +40,7 @@ export default async function HomePage() {
             margin: 0,
           }}
         >
-          The constellation of work
+          Projects
         </p>
         <h1
           className="font-display"
@@ -62,14 +62,14 @@ export default async function HomePage() {
             margin: '0 0 8px',
           }}
         >
-          Engineer —{' '}
+          Software engineer.{' '}
           <b style={{ color: 'var(--text)', fontWeight: 600 }}>Web3</b> ·{' '}
           <b style={{ color: 'var(--text)', fontWeight: 600 }}>Security</b> ·{' '}
           <b style={{ color: 'var(--text)', fontWeight: 600 }}>Commerce</b>
         </p>
         <p style={{ fontSize: 15, color: 'var(--text-muted)', margin: '0 0 22px', maxWidth: '32ch' }}>
-          A body of work as a star map. Each star is a project; four constellations, one
-          per discipline. Hover, focus, or open one to read its story.
+          Each dot is a project, grouped by field. Pick one to read what it does and
+          how it was built.
         </p>
 
         <ul
@@ -124,7 +124,7 @@ export default async function HomePage() {
                 boxShadow: '0 0 8px 2px color-mix(in srgb, var(--cluster-web3-core) 60%, transparent)',
               }}
             />
-            Glow = has a published write-up
+            A glow means there is a blog post
           </li>
         </ul>
       </aside>

@@ -5,7 +5,7 @@ import { BlogIndexClient } from '@/components/public/BlogIndexClient';
 
 export const metadata: Metadata = {
   title: 'Writing',
-  description: 'Engineering notes across my work — Web3, security, and commerce.',
+  description: 'Notes on how my projects were built.',
 };
 
 // Reads published posts from Mongo. Static prerendering at build time has no DB
@@ -38,7 +38,7 @@ export default async function BlogIndexPage() {
           Writing
         </h1>
         <p style={{ fontSize: 18, color: 'var(--text-muted)', margin: 0, maxWidth: '60ch' }}>
-          Engineering notes across my work — Web3, security, and commerce.
+          Notes on how my projects were built.
         </p>
       </div>
 

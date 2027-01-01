@@ -23,7 +23,7 @@ export default function PublicError({
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '64px 16px' }}>
       <ErrorState
         title="Something went wrong"
-        detail="We couldn't load this page. It's not you — please try again."
+        detail="We couldn't load this page. Please try again."
         action={
           <button
             type="button"

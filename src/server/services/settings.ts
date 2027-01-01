@@ -37,7 +37,7 @@ const DEFAULT_SITE_SETTINGS: ISiteSettings = {
   _id: SITE_SETTINGS_KEY,
   siteName: 'Abdullah Zakariyya',
   siteDescription:
-    'A body of engineering work as a star map — Web3, Security, Commerce and Tools, with a companion write-up per project.',
+    'Projects and write-ups by Abdullah Zakariyya, a software engineer working on Web3, security and commerce products.',
   githubUrl: 'https://github.com',
   contactEmail: 'abdullah@amuzed.org',
   defaultOgImage: '',

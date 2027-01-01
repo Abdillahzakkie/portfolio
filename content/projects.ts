@@ -1,27 +1,14 @@
 import type { ProjectSeedInput } from '@/server/models';
 
 /**
- * Portfolio project registry — the 20 real projects that populate the
- * domain-graph home and the case-study pages.
+ * The 21 projects shown on the home graph and the case-study pages.
  *
- * Source of truth for identity/cluster/prominence: `docs/design/00-concept.md §3`.
- * Every technical claim in these case studies is grounded in read-only research
- * over each repo's real source — package manifests, schemas, contracts, route
- * tables, threat models and tests — not in the marketing brief. Where the brief
- * disagreed with the code, the code won (see the escrow "approval voting not
- * signatures" note, the ERC721-AC "delegated, not vendored" royalty note, the
- * Prechop dual-backend note, the Adverta Hono/Mongoose note, and the Fivestick
- * "static content, not static export" note). No invented versions, benchmarks,
- * dates, metrics, or capabilities; where a source is thin, the copy stays thin
- * and says so.
+ * Every claim comes from the project's own repo. Nothing here is invented:
+ * no made-up versions, numbers, or dates.
  *
- * `graph.weight` mirrors the registry prominence tier (3 = flagship, 2, 1).
- * `graph.cluster` mirrors `domain`. `order` sorts within a domain cluster.
- *
- * Links are intentionally OMITTED where a real, public URL is not known: the
- * inventory lists local repo folders, not verified public GitHub/live URLs. Per
- * the authoring rule, we omit rather than invent. The owner can fill `links` in
- * the admin once canonical URLs exist.
+ * `graph.weight` is the size tier (3 = flagship). `graph.cluster` mirrors
+ * `domain`. `order` sorts within a cluster. `links` is left out where there is
+ * no public URL; add them in the admin later.
  */
 export const projects: ProjectSeedInput[] = [
   // ───────────────────────────── Web3 ─────────────────────────────
@@ -30,7 +17,7 @@ export const projects: ProjectSeedInput[] = [
     slug: 'settleo',
     domain: 'web3',
     summary:
-      'A platform for settling peer-to-peer and over-the-counter (OTC) crypto trades where, by design, only one service is ever allowed to move money.',
+      'A platform for settling peer-to-peer and OTC crypto trades. Only one service is allowed to move money.',
     role: 'Architect & platform engineer',
     stack: [
       'TypeScript',
@@ -44,67 +31,57 @@ export const projects: ProjectSeedInput[] = [
       'Next.js',
       'styled-components',
     ],
-    heroText:
-      'A settlement platform where exactly one service is allowed to move money.',
+    heroText: 'A crypto settlement platform where only one service can move money.',
     longDescription: `## What it is
 
-Settleo is a non-custodial platform for settling peer-to-peer and over-the-counter
-(OTC) crypto trades — "non-custodial" meaning users keep control of their funds and
-the platform never holds them. It's spread across many separate repositories (a
-"polyrepo"): about eighteen small backend services plus the consumer, business and
-operator apps and the Solidity escrow contracts. Every surface hangs off one rule:
-**value moves in exactly one place.**
+Settleo settles peer-to-peer and over-the-counter (OTC) crypto trades. It is
+non-custodial: users keep control of their funds and the platform never holds
+them. The code is split across many repositories: about eighteen small backend
+services, three apps (consumer, business and operator), and the Solidity escrow
+contracts.
 
-## Why it matters
+## The problem
 
-When money is on the line, letting many services each touch balances is a recipe
-for double-spends and books that don't add up. The hard part isn't building one
-service — it's building eighteen without ever letting two of them disagree about
-how much money exists. Settleo's answer is a single value authority, a
-trust-nothing-by-default check on every hop, integer-only money (never floats,
-which round badly), and unfinished integrations left honestly stubbed rather than
-faked.
+If many services can each change balances, sooner or later two of them disagree
+about how much money exists. That is how double-spends happen. Settleo avoids it
+with one rule: money moves in one place only.
 
 ## How it works
 
-The signature idea is the **single-writer ledger**. One service, \`settleo-ledger\`,
-is the *only* thing allowed to write to the balance database; every other service
-has to ask it to move money and can't reach the balances directly. It keeps books
-by classic double-entry — every movement debits one account and credits another —
-so the books always balance and an overdraft is impossible by construction. Money
-is stored as whole integer units, never floating-point.
+One service, \`settleo-ledger\`, is the only one that can write to the balance
+database. Every other service has to ask it. The ledger uses double-entry
+bookkeeping: each movement takes an amount from one account and adds it to
+another, so the books always balance and an account cannot be overdrawn. Amounts
+are whole integers, never floats.
 
-A trade settles as a chain of small, retry-safe steps, and the interesting
-property is that no single step is trusted to be atomic across services: the
-crypto leg is locked in escrow, mirrored into the ledger as a two-phase "hold,"
-and on a 2-of-3 approval paid out as one all-or-nothing batch. Withdrawals are the
-mirror image of trust — a risky one is *held*, not released, until a human
-operator signs off in the console.
+A trade settles in small steps that are safe to retry. The crypto is locked in
+escrow, the ledger places a matching hold, and when two of the three parties
+approve, the payout goes through as one batch that fully succeeds or fully
+fails. Risky withdrawals wait until a human operator approves them in the
+console.
 
-Services don't even trust the network between themselves: every internal call is
-signed, and each request's one-time token is burned after use so a captured call
-can't be replayed.
+Services do not trust each other. Every internal call is signed and carries a
+one-time token, so a captured call cannot be replayed.
 
-## Testing & honesty
+## Tests and limits
 
-Ledger rules are property-tested and integration-tested against the real
-balance engine, and threat models were written before the feature code. The parts
-that aren't built yet — the key-signing service, the payment processor, on-chain
-balance reads — are **stubbed and fail closed** rather than faked, which the repo
-states out loud instead of dressing up.`,
+The ledger rules have property tests and integration tests that run against the
+real balance engine. Threat models were written before the feature code.
+
+Three parts are not built yet: the key-signing service, the payment processor,
+and on-chain balance reads. They are stubs that refuse to run instead of
+returning fake results.`,
     graph: { cluster: 'web3', weight: 3 },
     order: 1,
     featured: true,
-    relatedPostSlugs: [
-      'settleo-single-writer-ledger-tigerbeetle',
-    ],
+    relatedPostSlugs: ['settleo-single-writer-ledger-tigerbeetle'],
   },
   {
     title: 'NFTMixer (Go)',
     slug: 'nftmixer-go',
     domain: 'web3',
     summary:
-      'A tool for building generative NFT art collections, rebuilt from an older C# app into Go and Next.js — reaching feature parity while closing the original’s security holes.',
+      'A tool for building generative NFT art collections. I rewrote it from an older C# app into Go and Next.js and fixed its security holes on the way.',
     role: 'Rewrite author (solo)',
     stack: [
       'Go 1.26',
@@ -117,65 +94,63 @@ states out loud instead of dressing up.`,
       'React Flow',
       'Playwright',
     ],
-    heroText:
-      'Porting a stateful Blazor app to Go + Next.js — and fixing what was broken on the way.',
+    heroText: 'A Blazor app rewritten in Go and Next.js, with the old security holes closed.',
     longDescription: `## What it is
 
-NFTMixer builds generative NFT art collections end to end: you upload layered PNG
-art, describe how the layers combine and how rare each option is, generate
-thousands of unique-but-weighted combinations, curate the survivors, then export
-final images plus marketplace-standard metadata. It's a ground-up rewrite of an
-older C#/.NET Blazor app into a Go backend and a Next.js frontend, and the design
-doc records "C# functional parity reached."
+NFTMixer builds generative NFT art collections. You upload layered PNG art, say
+how the layers combine and how rare each option is, generate thousands of
+combinations, pick the ones you want, and export the images with marketplace
+metadata.
 
-## The honest part about "rewrite it in Go"
+This version is a full rewrite of an older C#/.NET Blazor app. The backend is Go
+and the frontend is Next.js. It does everything the C# app did.
 
-The owner wanted long-term ownership of the stack and doesn't read C#. But the old
-app's UI framework (Blazor Server) has no Go equivalent, so the design doc says it
-plainly: **"Roughly 70% of this rewrite is frontend work, and none of it is Go."**
-The engine, image compositing and storage were the easy part; the entire
-interface had to be rebuilt from scratch in TypeScript. Naming that up front is
-the difference between a plan and a surprise. The migration also carried no cutover
-risk by design — the old data was declared expendable and the schema starts fresh.
+## Most of the rewrite was frontend
 
-## Real authentication instead of believe-the-browser
+The old app's UI framework, Blazor Server, has no Go equivalent. The engine,
+image compositing and storage were easy to port. The whole interface had to be
+rebuilt in TypeScript. The design doc says it directly: "Roughly 70% of this
+rewrite is frontend work, and none of it is Go."
 
-The C# app trusted whatever wallet address the browser claimed, so anyone could
-log in as anyone. The Go version does real **Sign-In-with-Ethereum**: the user
-cryptographically signs a one-time challenge, and the server recovers the signing
-address from that signature and verifies it — you can't claim an address you can't
-sign for. The checks run in a fixed order so no forged field is trusted before the
-signature is proven, and the one-time challenge is tied to the exact wallet it was
-issued to.
+There was no data migration. The old data was declared disposable and the schema
+starts fresh, so there was no risky cutover.
 
-## Ownership comes from the session, never the URL
+## Real login
 
-No handler decides who you are by reading a wallet from the URL or request body; it
-uses the *session's* wallet. And access isn't re-checked handler by handler — it's
-folded into a single database query filter, so "a handler that forgot to check
-cannot leak, because there is no unfiltered read to call by mistake." That closes a
-real hole in the C# app, where ownership was read straight out of the URL.
+The C# app believed whatever wallet address the browser sent, so anyone could
+log in as anyone. The Go version uses Sign-In with Ethereum. The user signs a
+one-time challenge, and the server recovers the address from the signature. You
+cannot claim an address you cannot sign for. The challenge is tied to the wallet
+it was issued to.
 
-## One correct generator
+## Ownership comes from the session
 
-The C# app shipped two different "generate" buttons that produced different
-collections, one of which could hang forever when the art couldn't yield enough
-unique combinations. The Go rewrite folds them into a single weighted-and-unique
-generator with a bounded retry that fails with a clear "not enough combinations"
-error instead of spinning, and numbers the results with no gaps. Runs are
-deterministic — the same seed reproduces the same collection exactly.
+No handler reads the wallet from the URL or the request body. It uses the wallet
+in the session, and that wallet is part of every database query. A handler that
+forgets to check ownership finds nothing, so it cannot leak someone else's data.
+In the C# app, ownership was read from the URL.
 
-## Testing & honest limits
+## One generator
 
-Tests sit beside nearly every source file, and storage tests run against a
-throwaway database that's torn down afterward. The repo *defines* the quality
-gates (format, vet, race tests, vulnerability scan) but — stated plainly — the CI
-**workflow file itself is not committed** here, so these are gates as written, not
-something proven to run on every push. Other limits come straight from the README:
-graceful shutdown is verified on Linux but not the Windows dev host; the login
-rate limiter is **per-process, so N replicas mean N× the limit**; and
-refresh-token-theft revocation is only partial — the current schema catches the
-same-instant double-use race but not after-the-fact theft.`,
+The C# app had two "generate" buttons that produced different collections. One
+of them could hang forever when the art could not produce enough unique
+combinations. The Go version has one generator. It retries a limited number of
+times, then fails with a clear "not enough combinations" error. Numbering has no
+gaps, and the same seed always produces the same collection.
+
+## Tests and limits
+
+Almost every source file has tests next to it. Storage tests run against a
+throwaway database.
+
+Known limits, from the README:
+
+- The CI workflow file is not committed. The quality gates (format, vet, race
+  tests, vulnerability scan) are defined but not proven to run on every push.
+- Graceful shutdown is verified on Linux, not on the Windows dev machine.
+- The login rate limiter is per process, so N replicas allow N times the limit.
+- Stolen refresh tokens are only partly handled. The schema catches two uses at
+  the same instant, but not theft discovered later.`,
     graph: { cluster: 'web3', weight: 3 },
     order: 2,
     featured: true,
@@ -186,7 +161,7 @@ same-instant double-use race but not after-the-fact theft.`,
     slug: 'gkoi-platform',
     domain: 'web3',
     summary:
-      'The backend for an NFT platform, with the security-critical parts — wallet login and the presale allow-list — split into their own small services that can be audited on their own.',
+      'The backend for an NFT platform. Wallet login and the presale allow-list each run as their own small service so they can be audited separately.',
     role: 'Backend engineer',
     stack: [
       'Node.js',
@@ -200,54 +175,46 @@ same-instant double-use race but not after-the-fact theft.`,
       'migrate-mongo',
       'Prometheus',
     ],
-    heroText:
-      'The parts that decide who can mint live in their own small, auditable services.',
+    heroText: 'The code that decides who can mint lives in small services that are easy to audit.',
     longDescription: `## What it is
 
-GKOI is the backend for a Web3/NFT platform, deliberately split into three small
-services instead of one monolith. The split follows a single question — *is this
-code critical to minting?* — so everything that decides who is allowed to mint, or
-who is an admin, lives in its own small service that can be audited on its own,
-kept away from the large, fast-changing rest of the API.
+GKOI is the backend for an NFT platform. It is three small services instead of
+one big one. The split follows one question: does this code decide who can mint,
+or who is an admin? If yes, it gets its own small service, away from the large
+API that changes often.
 
-## Wallet login without format drift
+## Wallet login
 
-To log in, a user signs a login message with their wallet. A whole class of bugs
-comes from the client and server each rebuilding that message slightly
-differently. GKOI avoids it by building the message on the server, storing it, and
-verifying the signature against the exact stored copy — the client signs it
-verbatim and never reconstructs it. Each distinct failure returns its own reason,
-so a slow or replayed login can be told apart from a wrong-key signature, and those
-reasons feed an anomaly alert — the auth service watches itself.
+To log in, a user signs a message with their wallet. A common bug is the client
+and the server each building that message slightly differently. GKOI builds the
+message on the server, stores it, and checks the signature against the stored
+copy. The client signs it as-is.
 
-## The Merkle whitelist — the presale gate
+Each kind of failure returns its own reason, so a slow or replayed login can be
+told apart from a wrong signature. Those reasons feed an alert.
 
-The presale allow-list uses a **Merkle tree**: a way to prove a wallet is on a
-list without publishing the whole list. Only a single 32-byte fingerprint (the
-"root") ever goes on-chain, so the list can be any size without inflating minting
-cost or contract storage, and a wallet proves it belongs with a short proof the
-contract can check cheaply. The service's own trick is that it caches the exact
-sorted address snapshot the tree is built from, so a cached proof is byte-identical
-to a fresh rebuild — and both are invalidated together on every add or remove.
-Because this gate is its own service, it scales and fails independently of the core
-API.
+## The presale allow-list
 
-## Services that don't trust each other
+The allow-list uses a Merkle tree. That is a way to prove a wallet is on a list
+without publishing the list. Only one 32-byte value, the root, goes on-chain.
+The list can be any size without raising minting costs, and each wallet proves
+it belongs with a short proof the contract checks cheaply.
 
-The three services never rely on a shared secret or a shared database. Every
-cross-service call is signed and carries a one-time token, checked against a
-lopsided freshness window — generously into the past but barely into the future —
-so a captured or far-future request can't be replayed. Each caller is granted
-exactly the one permission it needs and nothing more.
+The service caches the sorted list of addresses the tree is built from, so a
+cached proof is identical to a fresh one. The list and the root are cleared
+together on every add or remove.
 
-## Testing & security posture
+## Services that check each other
 
-The services are covered by unit tests, and two of the three also have HTTP-level
-tests (the whitelist service has unit coverage but no HTTP tests). The strongest
-signal isn't a badge: the auth service ships its own \`SECURITY.md\` **and** a dated
-\`SECURITY_AUDIT.md\` that tallies findings with file-and-line citations. The author
-security-reviews his own mint-critical services and records the results — which is
-exactly what splitting the trust boundaries small enough to audit was for.`,
+The three services share no secret and no database. Every call between them is
+signed and carries a one-time token with a short time window, so a captured
+request cannot be replayed. Each caller gets only the one permission it needs.
+
+## Tests and security
+
+All three services have unit tests. Two also have HTTP-level tests; the
+whitelist service does not. The auth service ships a \`SECURITY.md\` and a dated
+\`SECURITY_AUDIT.md\` that lists findings with file and line references.`,
     graph: { cluster: 'web3', weight: 2 },
     order: 3,
     featured: true,
@@ -258,7 +225,7 @@ exactly what splitting the trust boundaries small enough to audit was for.`,
     slug: 'gkoi-contracts',
     domain: 'web3',
     summary:
-      'The smart contracts behind GKOI, including an NFT collection whose royalty enforcement is handled by a swappable, creator-controlled rule rather than hard-coded into the token.',
+      'The smart contracts behind GKOI. The NFT collection hands royalty enforcement to a separate contract the creator can swap out.',
     role: 'Smart-contract engineer',
     stack: [
       'Solidity',
@@ -270,48 +237,45 @@ exactly what splitting the trust boundaries small enough to audit was for.`,
       'OpenZeppelin',
       'CREATE2 + EIP-1167',
     ],
-    heroText:
-      'Royalties that can actually be enforced on resale — through a swappable rule the creator controls, not code baked into the token.',
+    heroText: 'NFT royalties enforced by a rule the creator controls and can replace.',
     longDescription: `## What it is
 
-The on-chain half of GKOI: a set of Foundry/Solidity smart-contract repos. The
-centrepiece is the NFT mint collection; around it sit a tool that creates new
-collections at a predictable address, and a router that lets an approved marketplace
-move tokens on a holder's behalf.
+The on-chain side of GKOI: a set of Foundry/Solidity repos. The main contract is
+the NFT mint collection. Next to it are a factory that creates collections at a
+predictable address, and a router that lets an approved marketplace move tokens
+for a holder.
 
-## Enforceable royalties — the accurate mechanism
+## How royalties work here
 
-NFT royalties are famously easy to dodge on secondary markets, so this collection's
-approach is careful and worth stating precisely. The royalty itself is just an
-on-chain *rate declaration* (the ERC-2981 standard) that a marketplace can choose
-to honour. Actually *enforcing* payment is delegated to an external,
-creator-controlled **validator**: on every transfer the token calls out to a
-separate contract the owner points it at, which can allow or block the move.
-Setting that address to zero means no enforcement at all.
+NFT royalties are easy to skip on secondary markets, so it helps to be exact
+about what this contract does.
 
-So the honest framing is not "royalties are guaranteed on-chain," but "the policy
-lives in a hook that *can* enforce, it travels with the token, and the creator can
-swap it out." The rate is capped so a fee can't exceed 100%, and a zero-address
-royalty receiver is rejected.
+The royalty is an on-chain rate (the ERC-2981 standard). A marketplace can
+choose to honour it. Enforcement is a separate step: on every transfer the token
+calls a validator contract that the owner points it at. The validator can allow
+or block the transfer. If the validator address is zero, nothing is enforced.
 
-## Soulbound by default
+So royalties are not guaranteed on-chain. The contract gives the creator a hook
+that can enforce them, and the creator can swap it. The rate is capped at 100%,
+and a zero-address royalty receiver is rejected.
 
-A useful safety lever ships in one variant: transfers start **paused**, so
-approvals and holder transfers revert until the owner explicitly turns them on.
-Between mint and that flip the tokens are effectively soulbound — bound to their
-owner and non-transferable. Sibling contracts cover permanently-soulbound and
-randomized-reveal variants.
+## Transfers start paused
 
-## Testing & security posture
+In one variant, transfers start paused. Approvals and transfers revert until the
+owner turns them on, so until then the tokens cannot leave their owner. Other
+variants cover tokens that can never be transferred and a randomized reveal.
 
-Foundry unit and fuzz tests span eleven suites, including a mock validator built to
-either succeed or always revert — so tests can prove the token really calls out to
-the validator and that the validator can block a transfer. The security-relevant
-defaults are all conservative: transfers paused by default, the royalty rate hard-
-capped, validator enforcement opt-in and owner-gated, presale signatures single-use
-with a five-minute deadline. One caveat is quoted straight from the router's own
-code rather than hidden: a careless or malicious owner can authorise a channel that
-lets approved tokens be moved.`,
+## Tests and security
+
+There are eleven Foundry test suites with unit and fuzz tests. A mock validator
+that always reverts proves the token really calls the validator and that the
+validator can block a transfer.
+
+The defaults are cautious: transfers paused, rate capped, enforcement opt-in and
+owner-only, presale signatures single-use with a five-minute deadline.
+
+One risk comes from the router's own code comments: a careless or malicious
+owner can authorise a channel that lets approved tokens be moved.`,
     graph: { cluster: 'web3', weight: 2 },
     order: 4,
     featured: true,
@@ -322,7 +286,7 @@ lets approved tokens be moved.`,
     slug: 'settleo-escrow',
     domain: 'web3',
     summary:
-      'Settleo’s trade escrow: a smart contract that only releases funds when two of the three parties agree — so no single party, not even the platform, can move the money alone.',
+      'Settleo’s trade escrow. A smart contract that releases funds only when two of three parties agree, so nobody can move the money alone, including the platform.',
     role: 'Protocol & backend engineer',
     stack: [
       'Solidity 0.8.28',
@@ -334,57 +298,57 @@ lets approved tokens be moved.`,
       'MongoDB',
       'TigerBeetle (via ledger)',
     ],
-    heroText:
-      'A 2-of-3 escrow where no single party — including the platform — can move funds alone.',
+    heroText: 'A 2-of-3 escrow. No single party can move the funds, including the platform.',
     longDescription: `## What it is
 
-Settleo Escrow holds the crypto side of a peer-to-peer trade — an escrow is a
-neutral holding place that only releases funds when agreed conditions are met. It
-is two parts: an immutable smart contract that locks the funds, and an off-chain
-service that drives the lifecycle and mirrors every settlement into Settleo's
-ledger. The contract's own docstring states the thesis: **"2-of-3, never 1 … the
-platform alone can never decide an outcome."**
+Settleo Escrow holds the crypto side of a peer-to-peer trade until the agreed
+conditions are met. It has two parts: a smart contract that locks the funds and
+cannot be changed after deployment, and an off-chain service that runs the trade
+and records every settlement in Settleo's ledger.
 
-## The mechanism, stated precisely
+## How 2-of-3 works
 
-The "2-of-3" is **on-chain approval voting**: each of the three named parties
-(buyer, seller, arbiter) calls the contract itself to cast a vote, and it settles
-the instant two *distinct* parties back the same outcome. It is deliberately *not*
-a multisig or an off-chain signature scheme — a subtle but honest correction to the
-original brief. One party voting repeatedly can never reach the threshold.
+There are three parties: buyer, seller and arbiter. Each one calls the contract
+to vote. The contract settles as soon as two different parties vote for the same
+outcome. It is on-chain voting, not a multisig and not off-chain signatures. One
+party voting many times never reaches the threshold.
 
-## Why the platform can never decide alone
+## The platform has no vote
 
-The platform's operator can open an escrow but **holds no vote**; moving funds
-always needs two of the three party keys, and the arbiter is only a tie-breaker.
-There are exactly two ways out: a 2-of-3 approval, or — so an absent or malicious
-operator can never strand someone's money — a **permissionless, time-locked
-auto-refund** to the seller that *anyone* can trigger once the clock runs out.
-Raising a dispute freezes that clock, so a disputed escrow can only exit by a
-2-of-3 ruling. Payouts follow a checks-then-transfer discipline with reentrancy
-protection, and stray funds sent straight to the contract are rejected — money can
-only enter through the proper deposit path.
+The platform's operator can open an escrow but cannot vote. The arbiter is only
+a tie-breaker. Funds can leave in two ways:
 
-## The off-chain half — settling through the ledger
+- Two of the three parties approve.
+- The deadline passes, and anyone triggers a refund to the seller. This means a
+  missing or malicious operator can never trap someone's money.
 
-A companion service submits the on-chain transactions and is safe to retry: before
-acting it reads the chain and skips anything already done, so a duplicate delivery
-never double-submits. It never moves balances itself — it settles *through* the
-ledger, opening a hold on funding, committing it as one all-or-nothing payout on
-release, and voiding it on refund. A separate dispute service runs arbitration
-under the same 2-of-3 rule and is hardened so a caller's role is derived from a
-verified identity, never claimed — one operator can't cast two votes to
-self-resolve.
+Raising a dispute stops the deadline clock. A disputed escrow can only end with
+a 2-of-3 vote.
 
-## Testing & honest caveats
+Payouts update the contract's state before sending money and are protected
+against reentrancy. Funds sent straight to the contract are rejected; money can
+only come in through the deposit function.
 
-The contract carries 46 unit, 5 fuzz and 3 invariant tests; the invariants prove
-the contract stays solvent (it always holds exactly what it owes) and that finished
-escrows hold nothing, and attacker mocks exercise the reentrancy and failed-payout
-guards. A threat model catalogues sixteen threats, each mapped to a mitigation and
-a named test. Two caveats are carried in plainly: the contract is **currently
-unaudited** — mainnet is gated on a clean external report — and the secure
-key-signing component for real party and operator keys is **not yet built**.`,
+## The off-chain service
+
+A companion service submits the on-chain transactions. It reads the chain before
+acting and skips anything already done, so a retry never submits twice. It never
+changes balances itself. It goes through the ledger: a hold when the escrow is
+funded, a single payout batch on release, and a cancelled hold on refund.
+
+A separate dispute service uses the same 2-of-3 rule. A voter's role comes from
+their verified identity, so one operator cannot vote twice under two roles.
+
+## Tests and limits
+
+The contract has 46 unit tests, 5 fuzz tests and 3 invariant tests. The
+invariants check that the contract always holds exactly what it owes and that
+finished escrows hold nothing. A threat model lists sixteen threats, each with a
+mitigation and a named test.
+
+Two limits: the contract has not been audited yet, and mainnet waits on a clean
+external audit. The component that will hold real party and operator keys is
+not built yet.`,
     graph: { cluster: 'web3', weight: 2 },
     order: 5,
     featured: true,
@@ -395,61 +359,53 @@ key-signing component for real party and operator keys is **not yet built**.`,
     slug: 'nftmixer-net',
     domain: 'web3',
     summary:
-      'The original version of the NFT-art builder — a mature, feature-rich C# app whose security flaws are exactly what motivated the Go rewrite.',
+      'The original NFT art builder, written in C#. It had a full feature set and security flaws serious enough to justify the Go rewrite.',
     role: 'Predecessor codebase (rewritten as nftmixer-go)',
     stack: ['C#', '.NET 6', 'Blazor Server', 'EF Core 6 / PostgreSQL', 'SixLabors.ImageSharp', 'Docker'],
-    heroText:
-      'The app that came first — mature, feature-rich, and honestly unshippable.',
+    heroText: 'The first version: full of features, but not safe to ship.',
     longDescription: `## What it is
 
-NFTMixer (.NET) is the original NFT-art builder and the predecessor the Go rewrite
-replaces: a mature C#/.NET Blazor Server app over PostgreSQL, with a real feature
-set — sources, assets, variants, traits, rarities, a node graph, generate, curate,
-render, zip — and around 40 database migrations spanning 2022–2026. It's kept as a
-read-only reference because the interesting story is the *delta* between a
-mature-but-unshippable app and its disciplined rewrite.
+NFTMixer (.NET) is the original NFT art builder, the app the Go version
+replaces. It is a C#/.NET Blazor Server app on PostgreSQL with a real feature
+set: sources, assets, variants, traits, rarities, a node graph, generate,
+curate, render and zip. It has about 40 database migrations from 2022 to 2026.
+It is kept as a read-only reference.
 
-## Why a rewrite, not a patch
+## Why rewrite instead of patch
 
-Two things made it a rewrite. First, the UI framework (Blazor Server) has no Go
-equivalent, so the entire interactive surface had to be rebuilt regardless of how
-clean the engine port was — the honest reason the rewrite was ~70% frontend.
-Second, the app stored everything to local disk on a volume that "must never be
-lost," which is exactly what blocked safe containerization and drove the Go app's
-stateless design.
+Two reasons. First, Blazor Server has no Go equivalent, so the whole interface
+had to be rebuilt no matter how clean the engine port was. Second, the app saved
+everything to local disk on a volume that "must never be lost", which made it
+unsafe to run in containers.
 
-## The honest defects that motivated it
+## The flaws
 
-All are real and citable, and each maps to a specific fix in the Go version:
+Each of these has a specific fix in the Go version:
 
-- **Authentication that doesn't authenticate.** The server trusted whatever wallet
-  address the browser named — no signature challenge anywhere — so anyone could log
-  in as anyone, including an admin.
-- **An unauthenticated database-dump endpoint** that streamed back the full data
-  dump with no authorization check at all.
-- **Ownership taken from the URL** — a download endpoint built its path straight
-  from the URL with no membership check, so anyone could download anyone's output.
-- **Sessions that never expire** — tokens lived in an in-memory map whose cleanup
-  method was literally empty.
-- **A committed live API key and secret**, hardcoded and committed to git; the
-  values are treated as burned and never carried forward.
-- **Unfinished IPFS publishing** that returned before uploading, so it never
-  actually worked.
+- **Login that checks nothing.** The server believed whatever wallet address the
+  browser sent. Anyone could log in as anyone, including an admin.
+- **An open database dump.** One endpoint returned the full database dump with
+  no authorization check.
+- **Ownership read from the URL.** A download endpoint built its file path from
+  the URL, so anyone could download anyone's output.
+- **Sessions that never expire.** Tokens lived in an in-memory map, and the
+  cleanup method was empty.
+- **A live API key in git.** The key and secret were hardcoded and committed.
+  They are treated as compromised and were not carried over.
+- **IPFS publishing that never worked.** The function returned before it
+  uploaded anything.
 
-## The two-generators problem
+## Two generators
 
-The clearest sign a rewrite was the right call: the app shipped a "Process Paths"
-button *and* a "Process Paths (Accurate)" button that produced *different*
-collections — and the "accurate" one could hang forever when the art couldn't
-produce enough unique combinations, and left gaps in the numbering. The Go rewrite
-folds both into one correct generator.
+The app had a "Process Paths" button and a "Process Paths (Accurate)" button.
+They produced different collections. The "accurate" one could hang forever when
+the art could not produce enough unique combinations, and it left gaps in the
+numbering. The Go version has one correct generator.
 
-## Why keep it in the constellation
+## Why it is listed here
 
-It was not a toy — ~40 migrations, real generation, rarity tiers, rendered output.
-That maturity is the point: the story worth telling isn't "an app was rewritten"
-but "a working, feature-complete product had foundations that could not be kept,"
-and what a disciplined rewrite does with that inheritance.`,
+This was a working product, not a toy. It shows where the Go rewrite started
+from, and why its foundations could not be kept.`,
     graph: { cluster: 'web3', weight: 1 },
     order: 6,
     featured: true,
@@ -460,46 +416,44 @@ and what a disciplined rewrite does with that inheritance.`,
     slug: 'gkoi-apps',
     domain: 'web3',
     summary:
-      'The GKOI web apps — an admin dashboard, the public mint site, and an NFT gallery — that turn blockchain operations into an interface a person can actually drive.',
+      'The GKOI web apps: an admin dashboard, the public mint site, and an NFT gallery. The admin turns blockchain tasks into plain buttons.',
     role: 'Frontend engineer',
     stack: ['Next.js 16', 'React 19', 'TypeScript', 'Privy + wagmi + viem', 'TanStack Query / SWR', 'Tailwind v4', 'Playwright'],
-    heroText: 'Turning chain operations into an admin a human can actually drive.',
+    heroText: 'An admin where blockchain tasks are plain buttons.',
     longDescription: `## What it is
 
-The user-facing side of GKOI: three Next.js apps — an operator dashboard, the
-public mint site, and an NFT gallery — on a modern wallet stack. None of them owns
-any data; they fetch everything from the platform services, and the server
-re-checks every action, so the frontends are just projections.
+The user-facing side of GKOI: three Next.js apps. There is an operator
+dashboard, the public mint site, and an NFT gallery. None of them stores data.
+They fetch everything from the platform services, and the server re-checks every
+action.
 
-## The design move that makes chain ops legible
+## Buttons instead of transactions
 
-The admin's core idea is counter-intuitive: for almost every privileged task, the
-operator does **not** sign a raw blockchain transaction. Instead the action is a
-clearly-labeled button that posts to a backend the operator is already logged into,
-and the chain and indexing work happens server-side. Each action shows a live
-loading-then-result toast and surfaces the server's own error message verbatim, so
-the operator can add, reindex or remove an NFT collection without ever reasoning
-about transaction data or gas. The login token is kept in an HttpOnly cookie, never
-in JavaScript-readable storage — so a script on the page can't steal it.
+For almost every admin task, the operator does not sign a blockchain
+transaction. They click a labeled button. The button calls a backend the
+operator is already logged into, and the chain and indexing work happens on the
+server. A toast shows progress and then the server's own result or error
+message. The operator can add, reindex or remove an NFT collection without
+thinking about transaction data or gas.
 
-## The one genuine chain write
+The login token is stored in an HttpOnly cookie, so scripts on the page cannot
+read it.
 
-There is exactly **one** real direct chain write in the whole admin — a token
-redeem/claim that goes through the operator's own connected wallet, never a
-server-held key. It's the deliberate exception that proves the rule that every
-other privileged action is delegated to the authenticated backend. Contract state
-that only needs *reading* is surfaced as plain dashboard values, no transaction
-required.
+## The one direct chain write
 
-## Testing & honest note
+There is one real chain write in the admin: a token redeem/claim. It goes
+through the operator's own connected wallet, never a key held by the server.
+Contract state that only needs reading is shown as plain values on the
+dashboard.
 
-The admin ships end-to-end Playwright tests over the operator routes, and all three
-apps run the same lint and type-check gates. One thing is stated plainly rather
-than implied: on the public mint site the actual on-chain buy path is currently
-**commented out behind a "SOLD OUT" state**, left in place so the presale can be
-re-enabled without rebuilding it. So a live mint flow is *not* claimed as active
-here — what ships today is the eligibility read, the claim plumbing, and a SOLD-OUT
-UI.`,
+## Tests and limits
+
+The admin has end-to-end Playwright tests for the operator routes. All three
+apps run the same lint and type-check gates.
+
+On the public mint site, the on-chain buy path is currently commented out behind
+a "SOLD OUT" state. It is kept so the presale can be turned back on. What runs
+today is the eligibility check, the claim code, and the sold-out screen.`,
     graph: { cluster: 'web3', weight: 1 },
     order: 7,
     featured: true,
@@ -512,7 +466,7 @@ UI.`,
     slug: 'sentova',
     domain: 'security',
     summary:
-      'A cross-device security agent that actively protects computers and phones, acting only on protection orders that are cryptographically signed and verified first.',
+      'A security agent for computers and phones. It only acts on orders that are signed by the server and verified on the device first.',
     role: 'Solo engineer',
     stack: [
       'Go 1.26',
@@ -524,80 +478,78 @@ UI.`,
       'Ed25519 directives',
       'Named-pipe IPC',
     ],
-    heroText:
-      'Active device protection built around one rule: verify the signature before doing anything.',
+    heroText: 'Device protection with one rule: check the signature before doing anything.',
     longDescription: `## What it is
 
-Sentova is cross-device active protection: desktop and mobile apps backed by a
-single Go service. Five detection modules run per device — network filtering,
-scanning for known indicators of compromise, device-hardening (posture) scoring,
-behaviour monitoring, and ransomware defence — and a server engine turns their
-signals into one of three verdicts: protected, at-risk, or compromised.
+Sentova protects devices. There are desktop and mobile apps backed by one Go
+service. Each device runs five modules: network filtering, scanning for known
+indicators of compromise, device-hardening scoring, behaviour monitoring, and
+ransomware defence. A server engine turns their signals into one of three
+verdicts: protected, at-risk, or compromised.
 
-Honesty is a stated product requirement. It does **not** claim to stop every
-attack, and a per-platform tracker is the single source of truth for what actually
-works today. In this build, **only the Windows desktop ships real, tested
-enforcement across all five modules**; every other platform is a specified seam or
-a roadmap item, and the mobile app renders that truthfully in its capability panel.
+Sentova does not claim to stop every attack. A per-platform tracker records what
+actually works. In this build, only the Windows desktop has real, tested
+enforcement across all five modules. Every other platform is planned or
+specified, and the mobile app shows that in its capability panel.
 
-## One shared core, so the two sides can't drift
+## One shared core
 
-The repo is a single Go workspace where a \`core\` package is compiled into **both**
-the server that *signs* protection orders and the agent that *verifies* them.
-Because it's the exact same code on both sides, the wire and signature formats are
-byte-for-byte identical and cannot silently drift apart.
+The repo is a single Go workspace. A \`core\` package is compiled into both the
+server that signs protection orders and the agent that verifies them. Both sides
+run the same code, so the wire and signature formats cannot drift apart.
 
-## Signature before everything
+## Signature first
 
-An agent that can kill processes and quarantine files is a loaded weapon pointed at
-the machine it protects, so the path from "a decision was made" to "the privileged
-code acts" is the most safety-critical thing in the product. It's a sequence of
-fail-closed gates. The connecting caller's identity is checked once at connect time
-(closing a class of process-identity races), and mutating operations additionally
-require a trusted integrity level.
+An agent that can kill processes and quarantine files is dangerous if someone
+else can control it. So the path from "a decision was made" to "the agent acts"
+is a series of checks, and any failure stops the order.
 
-Then, before an order is acted on, its signature is verified **first** — in a fixed
-order, so no forged field is ever consulted before the signature is proven: check
-the device binding, resolve the pinned signing key, verify the Ed25519 signature,
-and *only then* check expiry and the allowed-action list. Checking expiry *after*
-the signature means a forged expiry date can't help an attacker. Every verified
-order runs through one shared enforcer bounded by an at-most-once replay guard, so
-the same order can't be executed twice by choosing a different entry path, and a
-re-seen order is rejected as a replay.
+The caller's identity is checked once, when it connects. Operations that change
+things also need a trusted integrity level. Then the order is verified in a
+fixed sequence:
 
-## Privilege separation
+1. Check the order is for this device.
+2. Find the pinned signing key.
+3. Verify the Ed25519 signature.
+4. Only then check the expiry and the list of allowed actions.
 
-The desktop agent is two processes with a hard boundary. The UI app holds **no
-privilege** — it can request, never enforce. A separate service runs as SYSTEM,
-exposes **no network listener**, and is the only thing that can terminate or
-quarantine. They talk over a local named pipe, and that privileged component's only
-third-party dependencies are the pipe library and the OS bindings — a deliberately
-tiny trusted surface for the piece that holds all the power. Every OS operation is
-designed around an attack it must survive; the process killer, for instance,
-re-confirms a process's identity right before acting, to close the window where an
-old process ID gets reused.
+Expiry is checked after the signature so a forged expiry date is never read.
+Every verified order goes through one shared enforcer with a replay guard, so
+the same order cannot run twice.
 
-## Local-first ransomware response
+## Two processes
 
-Ransomware defence responds **without a server round trip**: canary files plus
-mass-encryption heuristics trip a local response that kills the attributed process
-and quarantines the touched file. If the triggering event carries no process id, it
-still quarantines the file and just skips the kill. And every "what Sentova did"
-message reflects what *actually* happened — enforced by a grep over shipped strings
-that bans a fixed success sentence, so the product can't claim an action it didn't
-take.
+The desktop agent is two processes. The UI app has no privileges; it can only
+make requests. A separate service runs as SYSTEM, has no network listener, and
+is the only thing that can kill or quarantine. They talk over a local named
+pipe. The privileged service depends on only two third-party libraries: the pipe
+library and the OS bindings.
 
-## Testing & honest limits
+The process killer confirms a process's identity again right before acting, in
+case the process ID has been reused.
 
-The decision logic, IPC, verification, replay guard and scanning are all covered by
-Go unit tests using fake OS ports, so they run anywhere. The split is stated as
-plainly as the repo's own tracker states it: the **live** system-mutating execution
-— real network filtering, the OS telemetry feed, the actual process-kill primitive
-— is elevation-gated and was **not executed on this non-elevated build**. What
-*was* exercised without elevation: the authenticated named-pipe round-trip
-including an integrity-gated mutating operation, and the at-rest encryption
-round-trip. A kernel-level or SYSTEM-equal attacker is explicitly out of scope for
-this phase.`,
+## Ransomware response on the device
+
+Ransomware defence works without contacting the server. Canary files and
+mass-encryption checks trigger a local response that kills the responsible
+process and quarantines the touched file. If the event has no process ID, it
+still quarantines the file.
+
+Every "what Sentova did" message reports what actually happened. A check over
+the shipped strings bans a fixed success sentence, so the product cannot claim
+an action it did not take.
+
+## Tests and limits
+
+Decision logic, IPC, verification, the replay guard and scanning are covered by
+Go unit tests that use fake OS ports, so they run anywhere.
+
+The real system-changing operations (network filtering, the OS telemetry feed,
+the process kill) need elevation and were not run on this non-elevated build.
+What did run without elevation: the authenticated named-pipe round trip,
+including an integrity-gated operation, and the at-rest encryption round trip.
+
+An attacker with kernel-level or SYSTEM access is out of scope for this phase.`,
     graph: { cluster: 'security', weight: 3 },
     order: 1,
     featured: true,
@@ -608,7 +560,7 @@ this phase.`,
     slug: 'sentova-mtd',
     domain: 'security',
     summary:
-      'An anti-spyware service that checks a phone’s forensic data against a feed of known spyware fingerprints, using a fast database lookup instead of scanning every rule.',
+      'An anti-spyware service. It checks a phone’s diagnostic data against a list of known spyware indicators using a fast database lookup.',
     role: 'Solo engineer',
     stack: [
       'Go 1.26',
@@ -619,62 +571,64 @@ this phase.`,
       'HMAC S2S',
       'Next.js frontends',
     ],
-    heroText:
-      'Matching known-spyware fingerprints with a fast index lookup, not a slow scan.',
+    heroText: 'Finding known spyware with an index lookup instead of a slow scan.',
     longDescription: `## What it is
 
-Sentova MTD (Mobile Threat Defense) is an anti-spyware service inside the larger
-Sentova platform. It does server-side forensic analysis: you upload a phone's
-diagnostic data — an iOS sysdiagnose or an Android bug report — and it checks that
-data against a feed of known spyware fingerprints (IOCs, "indicators of
-compromise") and returns a clear verdict. It owns its own isolated database and
-follows the platform's established conventions.
+Sentova MTD (Mobile Threat Defense) is an anti-spyware service inside the
+Sentova platform. You upload a phone's diagnostic data, an iOS sysdiagnose or an
+Android bug report. The service checks it against a feed of known spyware
+indicators (IOCs, "indicators of compromise") and returns a verdict. It has its
+own database.
 
-## The core idea: index seek, not pattern parse
+## Lookup instead of parsing
 
-Threat-intel fingerprints ship as STIX patterns — a little grammar, not a lookup
-key. Matching thousands of raw patterns against every observed value would be slow
-and would get slower as the feed grows. So at ingest, MTD does the parsing *once*:
-it lifts every concrete "this kind of thing equals this value" comparison out of
-each pattern into a plain, indexed list. Matching then becomes a fast lookup on an
-index rather than re-parsing patterns on every request. One mapping is deliberately
-left incomplete — where the phone side can't supply a comparable value, mapping it
-would risk silently reading a real infection as clean.
+Threat feeds ship indicators as STIX patterns. A pattern is a small expression
+that has to be parsed. Checking thousands of patterns against every value would
+be slow and get slower as the feed grows.
 
-## Two-phase match, and the bug it avoids
+So MTD parses each pattern once, when the feed is loaded. It pulls out every
+"this kind of thing equals this value" comparison and stores them in an indexed
+list. Matching is then an index lookup.
 
-The match runs in two phases, and its correctness turns on a subtle trap. First a
-single database query pre-filters candidates by *value only*. Then an in-memory
-step confirms an exact (value, kind) pairing. The tempting shortcut — asking the
-database to match both value and kind at once — is quietly wrong on this kind of
-index: it can match the value in one list entry and the kind in a *different* one, a
-silent false positive. So the exact pairing is confirmed in memory, not in the
-query. Feed updates are written as a new version and the "active" pointer is bumped
-in one step, so a half-written feed is never matched.
+Some STIX fields are left unmapped on purpose. Where the phone data has no
+comparable value, mapping the field could make a real infection look clean.
 
-## Privacy and tenancy, by construction
+## Matching in two steps
 
-The people this protects may be under state-level threat, so isolation and erasure
-are structural rules, not afterthoughts. Every record carries an account id and
-every query filters on it; a tenant sees its own private indicators plus the shared
-curated set, never another tenant's data. Identity comes **only from the verified
-service-to-service context, never from a request body**, so body-tampering is
-structurally impossible. Sensitive forensic fields — device identifiers, extracted
-records, the raw artifact, matched values — are encrypted at the field level and
-never indexed, while the threat *names* stay readable so they can be shown without
-revealing device contents. Retention is first-class: per-document expiry indexes
-auto-delete artifacts and verdicts, and a scoped delete covers erasure requests.
+First, one database query finds candidates by value only. Then code checks the
+exact (value, kind) pair in memory.
 
-## Testing & honest scope
+Asking the database to match value and kind together looks simpler, but it is
+wrong on this kind of index. It can match the value in one list entry and the
+kind in a different one, which gives a false positive.
 
-Unit tests cover the encryption, matching, STIX parsing, verdicts and feed
-handling, driven by an offline fixture so they need no network, and re-ingesting the
-same feed is idempotent. Two honest notes: the fast-lookup behaviour is a
-*structural* property of the index, but there's no mechanical test that asserts the
-query plan; and the platform's standing security review is scoped to an older set of
-services and does **not** cover MTD — though the conventions MTD inherits (tenant
-isolation, the verified trust boundary, default-deny access, typed queries, field
-encryption) are the reviewed-good platform baseline.`,
+Feed updates are written as a new version, and the "active" pointer moves in one
+step. A half-written feed is never matched.
+
+## Privacy and tenant isolation
+
+The people this protects may be targeted by governments, so isolation and
+deletion are built into the data model.
+
+- Every record has an account ID and every query filters on it. A tenant sees
+  its own indicators and the shared set, never another tenant's data.
+- Identity comes from the verified service-to-service context, never from the
+  request body.
+- Sensitive fields (device identifiers, extracted records, the raw upload,
+  matched values) are encrypted per field and never indexed. Threat names stay
+  readable so they can be shown.
+- Expiry indexes delete uploads and verdicts automatically, and a scoped delete
+  handles erasure requests.
+
+## Tests and limits
+
+Unit tests cover encryption, matching, STIX parsing, verdicts and feed handling.
+They use an offline fixture and need no network. Loading the same feed twice
+changes nothing.
+
+Two limits. The fast lookup depends on the index existing, and no test checks
+the query plan. And the platform's security review covers an older set of
+services, not MTD, although MTD follows the same reviewed conventions.`,
     graph: { cluster: 'security', weight: 2 },
     order: 2,
     featured: true,
@@ -687,7 +641,7 @@ encryption) are the reviewed-good platform baseline.`,
     slug: 'managerenta',
     domain: 'commerce',
     summary:
-      'A property and rental management app for landlords — and the reusable backend blueprint, with a real permissions engine, that several of the owner’s other business apps are built from.',
+      'A rental management app for landlords. Its backend structure and permissions engine became the template for several of my other apps.',
     role: 'Solo engineer',
     stack: [
       'Next.js 16',
@@ -699,57 +653,56 @@ encryption) are the reviewed-good platform baseline.`,
       'Vitest',
       'Playwright',
     ],
-    heroText:
-      'The reusable backend blueprint behind a family of business apps.',
+    heroText: 'A rental app whose backend became the template for my other apps.',
     longDescription: `## What it is
 
-Managerenta is a multi-tenant property and rental management app for landlords —
-"multi-tenant" meaning one deployment serves many separate customers whose data
-never crosses. But its more durable output is a **reference architecture**: a clean
-backend skeleton the owner's other business apps (Chekka, Mogadget, Golden Bite) are
-cloned from. Get the skeleton right once, and every new product spends its effort on
-the actual problem instead of re-litigating how a request becomes a database write.
+Managerenta is a property and rental management app for landlords. One
+deployment serves many customers, and their data never mixes.
 
-## The Model → Service → Route triad
+Its backend structure is also the template for my other business apps: Chekka,
+Mogadget and Golden Bite all started from it. A new app can spend its time on
+its own problem instead of rebuilding the basics.
 
-All server code is server-only — database handles, storage clients and secrets can
-never leak into the browser bundle — and it's split into three layers, each with
-exactly one job:
+## Three layers
 
-- **Model** owns the database schema and data access, with cross-cutting rules like
-  soft-delete and signed image URLs pushed *into* the schema so every read inherits
-  them for free.
-- **Service** orchestrates: it combines models, cache and file storage, and owns
-  the caching (read-through, short TTL) and the business rules.
-- **Route** is thin by construction: authorize, validate the input, call the
-  service, shape the response — nothing else.
+All server code is server-only, so database handles, storage clients and secrets
+cannot end up in the browser bundle. It is split into three layers:
 
-A single wrapper composes the cross-cutting concerns in a deliberate order — the
-cheap CSRF check runs *before* the rate limiter, so a rejected request never spends
-a rate-limit token — then database readiness, the handler, and metrics that always
-fire.
+- **Model**: the database schema and data access. Rules like soft-delete and
+  signed image URLs live in the schema, so every read gets them.
+- **Service**: business rules and caching. It combines models, cache and file
+  storage.
+- **Route**: check permission, validate input, call the service, format the
+  response. Nothing else.
 
-## Access control: deny-wins, not roles
+One wrapper runs the shared steps for every route in a set order. The cheap CSRF
+check runs before the rate limiter, so a rejected request does not use up a
+rate-limit token.
 
-Authorization is a real AWS-IAM-style policy engine, not role checks scattered
-through the code. Its core decision function is pure — no database, no clock reads —
-so it's deterministic and exhaustively testable, and it follows AWS's rules exactly:
-deny by default, an explicit **Deny always wins**, and allow only on an explicit
-matching Allow. Above that sits a hard tenant-isolation floor checked *before* any
-policy — so even a wildcard "allow everything" policy can never reach another
-customer's data. Personal users and organization members run through the *same*
-evaluation path, so there's no special-case branch to get wrong. This engine
-replaced ad-hoc role checks after an audit found org-admins could remove the owner.
+## Permissions
 
-## Testing & security posture
+Access control is a policy engine modelled on AWS IAM, not role checks scattered
+through the code. The decision function has no database calls and no clock, so
+it is easy to test fully. The rules match AWS: deny by default, an explicit Deny
+always wins, and access needs a matching Allow.
 
-93 unit-test files mirror the server tree (each run drops the throwaway databases it
-created), and 16 Playwright specs drive auth, 2FA, passkeys, properties, tenants,
-organizations, the admin console and more. The receipts are a real three-pass
-\`SECURITY_REVIEW.md\` with around 40 findings. The standout is honest: **2FA was
-never actually enforced on login — the toggle was decorative** — found by audit and
-fixed with a proper two-step flow. Others: a regex-injection in a user lookup,
-stored-XSS via SVG upload, and an unauthenticated metrics endpoint in production.`,
+Before any policy is read, a tenant check runs. Even an "allow everything"
+policy cannot reach another customer's data. Personal users and organization
+members go through the same code path.
+
+This engine replaced ad-hoc role checks after an audit found that org admins
+could remove the owner.
+
+## Tests and security
+
+There are 93 unit-test files and 16 Playwright specs. The Playwright specs cover
+auth, 2FA, passkeys, properties, tenants, organizations and the admin console.
+
+A three-pass \`SECURITY_REVIEW.md\` lists about 40 findings. The biggest one: 2FA
+was never enforced at login. The toggle did nothing. That was fixed with a
+proper two-step flow. Other findings included a regex injection in a user
+lookup, stored XSS through SVG upload, and an unauthenticated metrics endpoint
+in production.`,
     graph: { cluster: 'commerce', weight: 2 },
     order: 1,
     featured: true,
@@ -760,7 +713,7 @@ stored-XSS via SVG upload, and an unauthenticated metrics endpoint in production
     slug: 'chekka',
     domain: 'commerce',
     summary:
-      'A Nigerian platform for booking a professional car inspection before you buy — with tamper-proof, locked reports and a live inspection feed.',
+      'A Nigerian platform for booking a professional car inspection before you buy. Reports are locked once filed and inspections stream live.',
     role: 'Solo engineer',
     stack: [
       'Next.js 16',
@@ -775,43 +728,42 @@ stored-XSS via SVG upload, and an unauthenticated metrics endpoint in production
     heroText: 'Book a professional car inspection before you buy the car.',
     longDescription: `## What it is
 
-Chekka ("before you buy — Chekka") is a Nigerian car-inspection platform. A buyer
-books an inspection; a professional inspector checks the vehicle and files a
-structured report; the buyer gets a report they can trust before handing over
-money. Five roles — buyer, inspector, consultant, manager, admin — live in one user
-collection.
+Chekka ("before you buy, Chekka") is a Nigerian car-inspection platform. A buyer
+books an inspection. A professional inspector checks the car and files a
+structured report. The buyer reads it before paying for the car. There are five
+roles: buyer, inspector, consultant, manager and admin.
 
-## Built on the reference architecture
+## Built on the Managerenta template
 
-Chekka is explicitly built on the same conventions as Managerenta — the same
-server-only layering, the same route wrapper, the same model conventions. The
-infrastructure is deliberately unsurprising so the whole surprise budget can go to
-the domain instead.
+Chekka uses the same server layering, route wrapper and model conventions as
+Managerenta. The infrastructure is familiar, so the effort went into the
+inspection product.
 
-## Report integrity is the product
+## Reports cannot be changed
 
-A report a buyer paid to trust must be immutable once filed, and its numbers must be
-the server's, not the client's. On submit, Chekka **recomputes the pass / minor /
-serious summary counts** itself from the checklist items and refuses to touch a
-report that's already locked. Locking also fires a live "report filed" event to the
-admin channel and the buyer's "report ready" notification.
+A buyer pays to trust the report, so it must not change after it is filed, and
+its numbers must come from the server. When an inspector submits, Chekka counts
+the pass / minor / serious items itself from the checklist and refuses to modify
+a report that is already locked. Locking also sends a live "report filed" event
+to the admin channel and a "report ready" notification to the buyer.
 
-Sharing a finished report is a **read-only, self-expiring link**: an unguessable
-token maps to the inspection for seven days, so the link grants unauthenticated read
-access to *one* report and the inspection's real id never appears in the URL. A live
-inspection feed streams the inspector's progress to the buyer and admin in real
-time, and report PDFs are generated on the server.
+A finished report can be shared through a read-only link that expires after
+seven days. The link uses a random token, so the inspection's real ID never
+appears in the URL, and it gives access to that one report only.
 
-## Testing & honest notes
+The buyer and admin can watch the inspector's progress live. Report PDFs are
+generated on the server.
 
-15 Playwright specs cover auth-gating, booking, the inspection flow, photo upload,
-the report UI, the live feed, share links and the admin queue. Unit coverage is
-thinner than Managerenta's — **there's no unit-test runner configured here** — so
-the safety story leans on the inherited spine: the shared handler (rate-limit +
-CSRF), refresh-rotating auth, validation on every request body, and report-lock
-immutability. One honest correction to the internal brief: its driving spec is
-**4,728 words**, not the "37k" the brief claimed — a dense, well-structured
-document, not an inflated one.`,
+## Tests and limits
+
+There are 15 Playwright specs covering auth, booking, the inspection flow, photo
+upload, the report screen, the live feed, share links and the admin queue.
+
+There is no unit-test runner in this repo. Safety relies on the inherited parts:
+the shared route wrapper (rate limit and CSRF), rotating refresh tokens, input
+validation on every request, and locked reports.
+
+The spec the app was built from is 4,728 words.`,
     graph: { cluster: 'commerce', weight: 2 },
     order: 2,
     featured: true,
@@ -822,7 +774,7 @@ document, not an inflated one.`,
     slug: 'golden-bite',
     domain: 'commerce',
     summary:
-      'A premium treats and catering business in Abuja, delivered as three apps in one — a storefront, an operations dashboard, and a kitchen/delivery staff app.',
+      'A treats and catering business in Abuja. One app with three parts: a storefront, an operations dashboard, and a staff app for the kitchen and delivery.',
     role: 'Solo engineer',
     stack: [
       'Next.js 16',
@@ -834,43 +786,45 @@ document, not an inflated one.`,
       'Prometheus',
       'Playwright',
     ],
-    heroText:
-      'Storefront, back-office, and staff app in one — each action its own narrow slice of authority.',
+    heroText: 'A storefront, a back office and a staff app in one codebase.',
     longDescription: `## What it is
 
-Golden Bite is a premium treats, platters and event-catering business in Abuja,
-built as **three surfaces in one app**: a customer storefront, an operations/admin
-dashboard, and a staff app for the kitchen and delivery. It's also the **origin of
-the "per-operation" architecture** that the Adverta project later clones.
+Golden Bite is a premium treats, platters and event-catering business in Abuja.
+The app has three parts: a customer storefront, an operations dashboard, and a
+staff app for the kitchen and delivery. Adverta later copied its backend
+structure.
 
-## One operation, one gate, one audit line
+## One file per operation
 
-The name is literal: the backend is organised as **one file per operation**. Each
-write is independently role-gated *and* audited, so the shape is always the same —
-one operation → one service call → one role check → one audit entry. There are five
-roles (customer, kitchen, delivery, manager, owner). The edge middleware only does a
-cheap cookie-presence redirect and is explicitly **not a security boundary** — the
-real role check is re-done inside every handler, where it counts.
+The backend has one file per operation. Every write follows the same shape: one
+operation, one service call, one role check, one audit entry. There are five
+roles: customer, kitchen, delivery, manager and owner.
 
-## The cross-cutting spine
+The edge middleware only checks whether a cookie exists and redirects. It is not
+a security check. The real role check runs inside every handler.
 
-Every route runs through one wrapper with a fixed order of work: a Redis rate limit,
-the handler, error handling into a consistent response shape, and metrics that
-*always* fire. Reads are cache-first per operation with a short TTL. The Redis
-connection runs a boot-time ping that **throws loudly rather than silently falling
-back to memory**, so a misconfigured cache fails fast instead of pretending to work,
-and the admin and user audit streams fire in a \`finally\` block so they survive an
-error.
+## Shared route steps
 
-## Testing & honest flags
+Every route goes through one wrapper that runs the same steps in the same order:
+a Redis rate limit, the handler, error handling into one response format, and
+metrics that always fire. Reads check the cache first, with a short expiry.
 
-Coverage here is **Playwright end-to-end only** — auth, admin pages, the order
-lifecycle, session persistence — run serially against a hermetic setup with no real
-cloud credentials. Two honest flags are carried into the case study: there is **no
-unit-test runner** (automated coverage is end-to-end plus type-checking only), and
-the metrics endpoint plus a couple of dev-only helper routes are **unauthenticated**
-and should be disabled or protected in production. Auth is signed httpOnly session
-cookies with hashed passwords and time-limited one-time-password and reset flows.`,
+On startup the app pings Redis and throws if it fails. It does not quietly fall
+back to memory, so a broken cache is noticed immediately. Audit logs are written
+in a \`finally\` block so they are recorded even when the handler errors.
+
+## Tests and limits
+
+Tests are Playwright end-to-end only: auth, admin pages, the order lifecycle and
+session persistence. They run one at a time against a local setup with no real
+cloud credentials.
+
+Two known gaps. There is no unit-test runner. And the metrics endpoint plus two
+dev-only helper routes have no authentication and should be disabled or
+protected in production.
+
+Login uses signed httpOnly session cookies, hashed passwords, and time-limited
+one-time-password and reset flows.`,
     graph: { cluster: 'commerce', weight: 2 },
     order: 3,
     featured: true,
@@ -881,7 +835,7 @@ cookies with hashed passwords and time-limited one-time-password and reset flows
     slug: 'prechop',
     domain: 'commerce',
     summary:
-      'A Nigerian campus food pre-order marketplace: vendors post dated menus with a cutoff time, and students reserve and pay upfront before the kitchen cooks.',
+      'A campus food pre-order marketplace in Nigeria. Vendors post daily menus with a cutoff time, and students order and pay before the kitchen cooks.',
     role: 'Solo engineer',
     stack: [
       'Next.js 16',
@@ -894,63 +848,67 @@ cookies with hashed passwords and time-limited one-time-password and reset flows
       'Playwright',
       'Fastify 5 + Prisma 7 + BullMQ (standalone API)',
     ],
-    heroText: 'Inventory that expires — order campus food before the kitchen cooks.',
+    heroText: 'Order campus food before the kitchen cooks it.',
     longDescription: `## What it is
 
-Prechop is a Nigerian campus food **pre-order** marketplace: vendors publish dated
-daily menus with a **cutoff time**, and students reserve and pay **upfront** before
-the kitchen cooks. The tagline — "order before they cook" — turns an ordinary catalog
-into a scheduling problem: **inventory that expires.**
+Prechop is a campus food pre-order marketplace in Nigeria. Vendors publish daily
+menus with a cutoff time. Students order and pay before the kitchen starts
+cooking. Every listing has a deadline, so most of the engineering is about time.
 
-## Two backends, honestly
+## Two backends
 
-The repo carries **two backends**, and the one actually shipped is the Next.js +
-MongoDB app — not the standalone Fastify + PostgreSQL/Prisma twin that also lives in
-the repo. Both implement the same domain, so this case study draws the cleanest data
-model from the Prisma twin and the *shipped* scheduling mechanics from the live app,
-without pretending Postgres is the live store.
+The repo has two backends for the same product. The one in production is the
+Next.js + MongoDB app. There is also a standalone Fastify + PostgreSQL/Prisma
+version that is not live.
 
-## Cutoff enforcement — the interesting part
+## Enforcing the cutoff
 
-Enforcement is layered. A **read-time guard** runs on every order attempt — a
-"coming soon" check for a listing that isn't open yet, and a hard "cutoff has passed"
-check — so no scheduling race can let a late order slip through. On top of that, a
-scheduled job auto-closes each listing at its cutoff: the shipped app runs a
-per-minute sweep where each job is wrapped in a Redis lock, so under horizontal
-scaling only one instance does the work per tick. Several jobs pass the platform
-timezone (Lagos) as a load-bearing argument — schedule in the server's local time on
-a UTC host and the nightly reset fires at the wrong hour, leaving sold-out items dark
-through the first trading hour.
+The cutoff is enforced in two places.
 
-Closing a listing isn't the same as "stop new orders." A separate job **auto-cancels
-and refunds** every paid-but-unconfirmed order a vendor took money for and never
-committed to cook. And the 30-minutes-before warning would fire dozens of texts from
-a per-minute sweep, so it's deduped with a per-listing lock whose expiry *is* the
-reset — and if that lock can't be taken (Redis down) it sends *no* warning rather
-than a duplicate, the safe direction for a message that costs money to send.
+Every order attempt is checked against the listing's times. Too early gets
+"coming soon", and too late gets "cutoff has passed". A late order cannot get
+through even if a background job is slow.
 
-## Money and oversell safety
+A scheduled job also closes each listing at its cutoff. It runs every minute,
+and each job takes a Redis lock so only one server instance does the work.
+Several jobs are scheduled in Lagos time explicitly. On a UTC server the nightly
+reset would otherwise run an hour late and leave sold-out items hidden through
+the first hour of trading.
 
-Order placement is **server-authoritative**: the client sends only ids, and the
-server prices the items and add-ons itself (rejecting an add-on that doesn't belong
-to the item), computes the total, and **starts the payment before writing anything to
-the database** — on failure it releases its slot reservations and stores nothing. The
-payment webhook verifies its signature on the raw body with a constant-time compare
-*before* doing anything, handles only a successful charge, checks it hasn't already
-been processed, and confirms the paid amount matches the record. Limited-quantity
-items are guarded by atomic Redis reservations that roll back cleanly when two orders
-race.
+## After the cutoff
 
-## Testing & honest posture
+Closing a listing is not the whole job. A separate job cancels and refunds every
+order a vendor was paid for but never confirmed.
 
-Unit tests run against a **per-worker throwaway database** whose setup mints a unique
-name and guarantees it's dropped even when a worker crashes — never the dev database.
-The end-to-end config is instructive: it defaults to an obscure port and *refuses* to
-reuse an already-running server after a real incident where the suite silently ran
-against another app on a shared port, and it boots in production mode so the prod
-startup guard is actually exercised. Security: server-authoritative pricing,
-idempotency keys, encrypted vendor bank details, and a health check that only reports
-healthy when both the database and Redis answer.`,
+The "30 minutes left" warning is sent once per listing. A Redis lock with an
+expiry handles that: the first run to take the lock sends the message. If Redis
+is down, no warning is sent, which is better than sending duplicates of a
+message that costs money.
+
+## Money and stock
+
+The client sends only IDs. The server prices the items and add-ons, rejects an
+add-on that does not belong to the item, and computes the total. It starts the
+payment before writing anything to the database. If that fails, it releases the
+reserved stock and stores nothing.
+
+The payment webhook verifies its signature on the raw body first. It only
+handles successful charges, skips ones it has already processed, and checks that
+the paid amount matches the order. Limited-quantity items use atomic Redis
+reservations, so two buyers cannot both get the last portion.
+
+## Tests and limits
+
+Unit tests run against a throwaway database that is created per test worker and
+always dropped, even if the worker crashes.
+
+The end-to-end config uses an unusual port and refuses to reuse a server that is
+already running. That rule came from an incident where the suite ran against a
+different app on a shared port. It also starts the app in production mode so the
+production startup checks run.
+
+Other safety measures: idempotency keys, encrypted vendor bank details, and a
+health check that passes only when both the database and Redis respond.`,
     graph: { cluster: 'commerce', weight: 1 },
     order: 4,
     featured: true,
@@ -961,7 +919,7 @@ healthy when both the database and Redis answer.`,
     slug: 'adverta',
     domain: 'commerce',
     summary:
-      'A Nigerian advertising marketplace where businesses list free and pay to boost — one shared API serving both a web app and a phone app, with paid campaigns and per-request permissions.',
+      'A Nigerian advertising marketplace. Businesses list for free and pay to boost. One API serves both the web app and the phone app.',
     role: 'Solo engineer',
     stack: [
       'Turborepo',
@@ -975,60 +933,58 @@ healthy when both the database and Redis answer.`,
       'Prometheus',
       'Paystack',
     ],
-    heroText:
-      'One shared, typed API contract behind both web and native.',
+    heroText: 'One typed API shared by the web app and the phone app.',
     longDescription: `## What it is
 
-Adverta is "Nigeria's business advertising platform — list free, boost from
-₦500/day, chat with buyers in-app": a self-serve marketplace, campaign builder,
-advertiser dashboard, agency white-label, and trust-&-safety tooling, delivered as
-**three apps over one shared API** (a web app, a phone app, and the API itself).
+Adverta is a business advertising platform for Nigeria: list for free, boost
+from ₦500 a day, and chat with buyers in the app. It has a marketplace, a
+campaign builder, an advertiser dashboard, a white-label mode for agencies, and
+trust-and-safety tools. It ships as a web app, a phone app and one API. The
+backend is Hono and MongoDB.
 
-An honest correction to the internal brief: the backend is Hono + MongoDB, *not*
-Fastify/Prisma, and "per-operation" means the code structure plus
-application-level permissions — **not** separate database credentials.
+## One shared contract
 
-## The shared, typed API contract
+Neither app talks to the database. Both call the API and share the same typed
+request and response schemas. The schemas are one shared package with no build
+step, so changing the API breaks the build of both apps in the same commit. The
+phone app can never be a version behind the endpoint.
 
-Neither the web app nor the phone app talks to the database directly — both call the
-one API over HTTP, sharing the *same* typed request/response schemas. Because those
-schemas are a single shared package with no build step, a contract change breaks the
-*compile* of both apps in the same commit rather than surfacing as a runtime
-surprise — there's simply no "the mobile app is two versions behind the endpoint"
-class of bug. The phone app also collapses a burst of expired-login retries into a
-single refresh, so its one-time refresh token is spent exactly once.
+When the phone app's login expires and several requests fail at once, it
+refreshes once, so its one-time refresh token is used exactly once.
 
-## Billing-aware campaigns and money safety
+## Campaign money
 
-A campaign models visibility as a paid, time-bound thing: a format, a budget, spend,
-targeting, and metrics. The load-bearing move is an **atomic budget draw** — spend
-and a lead are booked only while the new total stays within budget, enforced inside
-the database update itself so a check-then-book can't race into an overspend.
-Attribution is derived server-side and **ignores any campaign id the client sends**;
-billing fires only on a trusted path and totals are always recomputed, never
-trusted. The payment webhook verifies its signature first, moves the ledger only on a
-successful charge with an exact amount match, and is idempotent by unique charge
-references.
+A campaign has a format, a budget, spend, targeting and metrics. Spend and a
+lead are recorded only if the new total stays within budget. That check is part
+of the database update itself, so two requests cannot race past the budget.
 
-## Agency white-label and per-request permissions
+The server works out which campaign a lead belongs to and ignores any campaign
+ID the client sends. Totals are always recomputed. The payment webhook verifies
+its signature first, moves money only on a successful charge with an exact
+amount match, and handles repeated deliveries safely.
 
-The multi-tenant agency layer takes the agency id **from the session, never the
-request**, and holding a feature permission is never enough to reach another
-tenant's data. Permissions themselves are AWS-flavoured with **no role layer** — a
-flat catalog of \`resource:action\` grants where an explicit **Deny always wins** —
-and a user's effective set is **re-resolved from the database on every request**
-(briefly cached). So an admin's revocation or account deactivation bites within
-seconds, not at next sign-in.
+## Agencies and permissions
 
-## Redis, metrics & testing posture
+The agency ID comes from the session, never from the request. Having a feature
+permission is not enough to reach another agency's data.
 
-Redis is a single connection that pings on boot and fails loud, and read caches never
-store empty results. Unit tests target a throwaway database whose setup **refuses any
-database not prefixed \`adverta_vitest\`**, end-to-end tests cover the flows, and CI
-type-checks, lints, and builds both Docker images (asserting non-root images with no
-baked-in secrets). A production startup guard exits before serving if the signing
-secret is missing or too short, and delivery credentials fail closed with an error
-rather than lie.`,
+There are no roles. Permissions are a flat list of \`resource:action\` grants,
+and an explicit Deny always wins. A user's permissions are loaded from the
+database on every request (with a short cache), so a revoked permission or a
+deactivated account takes effect within seconds.
+
+## Tests and limits
+
+Redis uses one connection that pings on startup and fails loudly. Read caches
+never store empty results.
+
+Unit tests refuse to run against any database whose name does not start with
+\`adverta_vitest\`. CI type-checks, lints, and builds both Docker images, and
+checks that they run as non-root and contain no secrets. In production the app
+exits at startup if the signing secret is missing or too short.
+
+"Per-operation" here describes the code structure and app-level permissions. It
+does not mean separate database credentials.`,
     graph: { cluster: 'commerce', weight: 1 },
     order: 5,
     featured: true,
@@ -1039,51 +995,49 @@ rather than lie.`,
     slug: 'mogadget',
     domain: 'commerce',
     summary:
-      'A single-owner Lagos gadget catalog with no cart or checkout — you browse, then tap through to a prefilled WhatsApp or Instagram chat to order.',
+      'A gadget catalog for a Lagos store. There is no cart or checkout: you browse, then tap through to a prefilled WhatsApp or Instagram chat to order.',
     role: 'Solo engineer',
     stack: ['Next.js 16', 'TypeScript', 'MongoDB / Mongoose 9', 'Redis', 'Zod', 'pino', 'Vitest', 'Playwright'],
-    heroText: 'A catalog that hands off to WhatsApp instead of a checkout.',
+    heroText: 'A catalog that sends buyers to WhatsApp instead of a checkout.',
     longDescription: `## What it is
 
-Mogadget is a single-owner gadget catalog for a Lagos store. Visitors browse and
-filter, then order by tapping **"Chat on WhatsApp"** or **"DM on Instagram"** —
-there is deliberately **no cart, no checkout, no online payment, and no customer
-accounts**. The order flow *is* the hand-off: the chat link comes prefilled with the
-exact product and price, so negotiation and payment happen in-chat, off-platform.
+Mogadget is a gadget catalog for one store in Lagos. Visitors browse and filter,
+then tap "Chat on WhatsApp" or "DM on Instagram" to order. There is no cart, no
+checkout, no online payment and no customer accounts. The chat opens with a
+message that already names the product and price. The sale happens in the chat.
 
-## Two product shapes, enforced
+## New and used items
 
-The interesting modelling is that a brand-new item and a pre-owned unit are genuinely
-different kinds of record — a used unit has a cosmetic grade and is a one-of-a-kind
-item that becomes "sold," while a new item is restockable and tracks a quantity. A
-single invariant check rejects any mixture of the two on every write, so the data
-can't drift into an inconsistent state. A companion rule auto-hides a restockable
-listing the moment its quantity hits zero — but restocking never auto-unhides it, so
-re-listing stays a deliberate choice.
+A new item and a used item are different kinds of record. A used unit has a
+cosmetic grade, is one of a kind, and becomes "sold". A new item can be
+restocked and has a quantity. One check on every write rejects any mix of the
+two.
 
-## Analytics without a cron and without PII
+A restockable listing is hidden automatically when its quantity reaches zero.
+Restocking does not unhide it. Putting it back on sale is a deliberate step.
 
-Click tracking must never block the sale, so the browser fires the event **before**
-navigating away (with a keepalive fallback), wrapped so a failure is swallowed —
-"analytics are best-effort; never interrupt the sale." On the server, the click is an
-atomic counter bump plus a best-effort append to an event log whose failure is logged
-but never fails the click. That log stores **no personal data** and auto-expires
-after 180 days via a database time-to-live index — no cron job to run or forget.
+## Click tracking
 
-## An honest tension
+Tracking must never slow down the sale. The browser sends the click event before
+leaving the page, and any failure is ignored. On the server, a counter is
+incremented, then an event is added to a log. If the log write fails, the click
+still succeeds.
 
-The product doc argued for a single admin login and no permission framework — but the
-shipped app actually carries a full permissions stack plus passkeys and 2FA. Rather
-than pretend the plan never changed, the doc flags the pivot as a "historical note."
-The public click endpoint stays unauthenticated by design — but it carries no
-personal data.
+The log stores no personal data and deletes entries after 180 days using a
+database expiry index, so there is no cleanup job to maintain.
 
-## Testing & tooling
+## A change of plan
 
-39 unit-test files sit right beside their subjects — the domain rules, the product
-service, and the client API wrappers all have adjacent tests — giving strong
-discipline over the invariants and the hand-off. Playwright covers the public
-catalog, the admin, admin analytics, and settings.`,
+The product doc originally argued for one admin login and no permission system.
+The shipped app has a full permissions stack, passkeys and 2FA. The doc records
+this change in a "historical note". The public click endpoint has no
+authentication by design, and it carries no personal data.
+
+## Tests
+
+There are 39 unit-test files next to the code they test, covering the domain
+rules, the product service and the client API wrappers. Playwright covers the
+public catalog, the admin, admin analytics and settings.`,
     graph: { cluster: 'commerce', weight: 1 },
     order: 6,
     featured: true,
@@ -1094,7 +1048,7 @@ catalog, the admin, admin analytics, and settings.`,
     slug: 'humanz',
     domain: 'commerce',
     summary:
-      'The HR half of an Exedos two-product pair — it owns the employee record (identity, employment, pay reckoning) while its sister app Squaddy owns the shift floor.',
+      'The HR app in a pair of Exedos products. It owns the employee record (identity, employment, pay) while its sister app Squaddy handles shifts.',
     role: 'Backend engineer — Exedos',
     stack: [
       'TypeScript',
@@ -1107,62 +1061,62 @@ catalog, the admin, admin analytics, and settings.`,
       'Zod',
       'Vitest',
     ],
-    heroText:
-      'A machine credential passes a step-up check by construction — so the gate fences it off entirely.',
+    heroText: 'An HR platform where API keys are kept away from the most sensitive actions.',
     longDescription: `## What it is
 
-Humanz is the HR platform in a two-product pair built at Exedos. It owns the
-*employee* — identity, employment, contract, role, department, documents,
-compensation, joining and leaving — while its sister app Squaddy owns the shift
-floor. It is a React 19 + Fastify 5 app over PostgreSQL; in this round only
-administrators sign in, each behind a password and a mandatory authenticator
-second factor. It is company work built by a small team, not a solo project.
+Humanz is the HR platform in a pair of products built at Exedos. It owns the
+employee record: identity, employment, contract, role, department, documents,
+pay, joining and leaving. Its sister app Squaddy handles shifts. It is a React
+19 and Fastify 5 app on PostgreSQL. For now only administrators sign in, each
+with a password and a required authenticator code. This is company work built by
+a small team, not a solo project.
 
-## Authorization decided by the method and the URL
+## API key permissions
 
-An API key's grant is a noun-by-verb matrix: a map of five data domains
-(\`employees\`, \`organisation\`, \`access\`, \`audit\`, \`contact\`) to read-only or
-read-write. Enforcement is structural — *the path is the domain*. The first URL
-segment after \`/api/admin/\` selects the domain, and read-only versus read-write
-is decided purely from the HTTP method before any request body is read, so no
-per-route flag can be forgotten. It fails closed: an unmapped segment resolves to
-nothing, which no grant includes, so it is refused until someone classifies it,
-and a damaged grant blob grants *less*, never more.
+An API key's permissions are a small table. Five data areas (\`employees\`,
+\`organisation\`, \`access\`, \`audit\`, \`contact\`) are each set to read-only or
+read-write.
 
-The counter-intuitive part is the fence. An API key is not a human with an
-authenticator, so it *passes every step-up check by construction*. Rather than
-leave sensitive surfaces behind a second factor a key can't actually present, the
-surfaces that mint credentials, touch pay rates, run destructive bulk operations,
-or resurrect deleted records are closed to keys entirely. The thing that makes a
-key convenient is exactly why it has to be fenced off.
+The request itself says what it needs. The first URL segment after
+\`/api/admin/\` is the data area, and the HTTP method decides read or write. Both
+are known before the body is read, so there is no per-route setting to forget.
 
-## Pay reckoned on read
+Anything unknown is refused. A URL segment that is not in the table matches no
+permission. A damaged permission record gives less access, not more.
 
-A leave balance is stored nowhere: it is computed on every read from the
-company's default entitlement, pro-rated to the nearest half-day by the person's
-share of full-time (or an override), plus an append-only adjustments ledger. Pay
-rates are a three-rung inheritance ladder — company, then site, then person — in
-whole integer cents, with dated entries where each rung inherits the one above,
-and dated overtime and public-holiday multipliers fall through the same way.
+## Actions keys can never take
 
-## One restorable Bin
+The most sensitive actions ask a human to re-enter an authenticator code. An API
+key has no authenticator, so that check does nothing for keys. Instead, keys are
+blocked completely from the surfaces that create credentials, change pay rates,
+run destructive bulk operations, or restore deleted records.
 
-Everything deleted from any registry falls into a single Bin and restores at its
-*original* id. A \`kind\`-to-handler registry maps eleven trash kinds (employee,
-location, department, role, public holiday, rate entry and more) to typed capture
-and restore handlers — with a hard rule that handlers must not import the
-registry, to avoid an ES-module boot cycle.
+## Pay calculated on read
 
-## Testing & honest limits
+A leave balance is not stored. It is calculated on every read from the company's
+default entitlement, adjusted for part-time share (to the nearest half day) or
+an override, plus a list of adjustments that is only ever added to.
 
-209 Vitest files (101 server, ~108 SPA) sit beside the code, and the lint gate
-runs eight custom static checkers with their own self-tests. The authenticator
-second factor is a dependency-free RFC 6238 implementation that compares in
-constant time and burns each step once. The honest flags come straight from the
-repo: **nothing is deployed anywhere yet**; the employee-facing portal and the
-time-off request-and-approval flow aren't built (the calendar and ledger they
-would draw on are); and the Squaddy↔Humanz link is specified but unfinished.
-Links are omitted because the repository is private.`,
+Pay rates have three levels: company, then site, then person. Each level
+inherits from the one above. Amounts are whole cents with dated entries.
+Overtime and public-holiday multipliers work the same way.
+
+## One Bin
+
+Anything deleted goes into one Bin and can be restored with its original ID.
+Eleven kinds of record are supported, including employee, location, department,
+role, public holiday and rate entry.
+
+## Tests and limits
+
+There are 209 Vitest files (101 server, about 108 for the web app) next to the
+code. The lint step runs eight custom static checkers, each with its own tests.
+The authenticator check is a dependency-free RFC 6238 implementation that
+compares in constant time and accepts each code once.
+
+Limits: nothing is deployed yet. The employee portal and the time-off request
+flow are not built. The Squaddy to Humanz link is specified but not finished.
+The repository is private, so there are no links.`,
     graph: { cluster: 'commerce', weight: 1 },
     order: 7,
     featured: true,
@@ -1173,7 +1127,7 @@ Links are omitted because the repository is private.`,
     slug: 'squaddy',
     domain: 'commerce',
     summary:
-      'The mobile-first employee self-service and shift portal in the Exedos pair — week schedule, clock in/out, timesheets, and time-off / swap / correction requests with scoped approvals.',
+      'The employee shift app in the Exedos pair. Weekly schedule, clock in and out, timesheets, and requests for time off, swaps and corrections.',
     role: 'Backend & platform engineer — Exedos',
     stack: [
       'TypeScript',
@@ -1186,60 +1140,63 @@ Links are omitted because the repository is private.`,
       'Zod',
       'Vitest',
     ],
-    heroText:
-      'One decision core, so two racing approvers can never double someone’s pay.',
+    heroText: 'A shift app where two approvers acting at once can never double someone’s pay.',
     longDescription: `## What it is
 
-Squaddy (internally "Grabngo Collaborators") is the mobile-first employee
-self-service and shift portal in the Exedos two-product pair. It carries the week
-schedule, clock in/out and timesheets, and the time-off / shift-edit / swap /
-timesheet-correction requests with scoped approvals, over its own PostgreSQL. It
-was built by a two-engineer team and extracted from an earlier monorepo with its
-git history preserved.
+Squaddy (internally "Grabngo Collaborators") is the mobile-first employee app in
+the Exedos pair. It has the weekly schedule, clock in and out, timesheets, and
+requests for time off, shift edits, swaps and timesheet corrections, each with
+approvals. It runs on its own PostgreSQL database. Two engineers built it, and
+it was split out of an earlier monorepo with its git history kept.
 
-## One decision core
+## One place where requests are decided
 
-Every path that turns a pending request into a decision — the approver routes and
-the admin panel both — funnels through one module, collapsed into one place after
-an audit flagged the same payroll choreography drifting across two idioms. Its
-single invariant: the \`pending\` → \`applied\`/\`denied\` compare-and-swap is the
-*first* statement inside the same transaction as the decision's writes. So of two
-deciders racing the same request, the loser's effects roll back together with its
-lost compare-and-swap — an add-only timesheet correction can't apply twice and
-double someone's hours. The core holds no authorization by design; authority is
-settled at the route before the core ever runs.
+Approver routes and the admin panel both turn a pending request into a decision.
+They used to do it with two copies of the same logic, and an audit found the
+copies drifting apart. Now both go through one module.
 
-## The path is the domain
+That module has one rule. Changing the status from \`pending\` to \`applied\` or
+\`denied\` is the first statement in the transaction, and the decision's other
+writes are in the same transaction. If two people decide the same request at
+once, only one status change succeeds. The other transaction rolls back
+completely. A timesheet correction cannot be applied twice and double someone's
+hours.
 
-Machine access uses the same fail-closed scoping as its sister app: an API key's
-grant maps each data domain to read-only or read-write, enforced structurally off
-the HTTP method. A new surface added without a registry row resolves to nothing —
-which no grant includes — so it is refused to every scoped key until someone
-classifies it.
+The module does no permission checks. Those happen in the route before it runs.
 
-## Standalone by construction
+## API key permissions
 
-Squaddy runs with no warehouse client and no shared service key, on its own
-database, and the browser app talks same-origin only. There are no \`VITE_\` build
-arguments, so one image deploys to any environment, and the build commit is baked
-into the image's last layer and reported by \`/healthz\` — a deploy check asks the
-running server what it is, rather than inferring it from a bundle name. The repo
-corrects its own earlier copy honestly: "no outbound HTTP of any kind" stopped
-being literally true once web push existed, so the real posture is a small,
-explicitly-ruled egress allowlist (an SMTP relay, AWS SMS, instance credentials,
-the per-company Humanz origin, and the web-push services).
+Machine access works like it does in Humanz. A key's permissions map each data
+area to read-only or read-write, and the HTTP method decides which is needed. A
+new endpoint that nobody has classified matches no permission, so every key is
+refused until someone classifies it.
 
-## Testing & honest limits
+## Runs on its own
+
+Squaddy has its own database and no shared service key. The browser app only
+talks to its own origin. There are no build-time environment arguments, so one
+image deploys to any environment. The build commit is stored in the image and
+reported by \`/healthz\`, so a deploy check can ask the running server what
+version it is.
+
+Outbound traffic is limited to a short allow-list: an SMTP relay, AWS SMS,
+instance credentials, the company's Humanz origin, and the web-push services.
+
+## Tests and limits
 
 Hundreds of Vitest and Jest files cover the server, web, mobile and dashboard
-apps; the PostgreSQL harness *fails rather than skips* when no database is
-reachable, building a per-run template database and cloning it for each test
-file. The honest caveats are the repo's own: dev CI runs lint only, so the test
-suites aren't a merge gate and a red test can reach the dev branch; the suites
-run on a dedicated box capped at two workers under a lock, after an uncapped
-parallel run rebooted the machine; and sign-in deliberately resolves exactly one
-employee record or refuses, a tradeoff that keeps no verification stamp. Links
-are omitted because the repository is private.`,
+apps. The PostgreSQL test harness fails, instead of skipping, when no database
+is reachable.
+
+Limits:
+
+- Dev CI runs lint only. Tests are not a merge gate, so a failing test can
+  reach the dev branch.
+- The suites run on a dedicated machine limited to two workers. An earlier
+  unlimited parallel run rebooted the machine.
+- Sign-in must match exactly one employee record or it is refused.
+
+The repository is private, so there are no links.`,
     graph: { cluster: 'commerce', weight: 1 },
     order: 8,
     featured: true,
@@ -1250,7 +1207,7 @@ are omitted because the repository is private.`,
     slug: 'aisolver-crm',
     domain: 'commerce',
     summary:
-      'A multi-tenant B2B sales CRM whose standout is a lawful-basis-documented enrichment pipeline — an open-web crawler that takes only what a well-behaved bot may and records where every fact came from.',
+      'A B2B sales CRM for multiple companies. Its lead enrichment crawler follows the rules for bots and records where every fact came from.',
     role: 'Solo engineer',
     stack: [
       'TypeScript',
@@ -1264,72 +1221,77 @@ are omitted because the repository is private.`,
       'zod',
       'Vitest',
     ],
-    heroText:
-      'A CRM whose enrichment crawler takes only what a well-behaved bot may — and records where every fact came from.',
+    heroText: 'A sales CRM with a web crawler that follows the rules and records its sources.',
     longDescription: `## What it is
 
-AiSolver CRM is a multi-tenant B2B sales CRM: accounts, contacts, leads,
-opportunities with line items, products, activities, notes and attachments,
-custom fields, automation rules, saved reports, an audit trail, CSV import, and
-search. It is a pnpm monorepo of three parts — a Fastify 5 API, a React 19 +
-Vite web app that uses an in-house component kit and a roughly thirty-line custom
-router rather than a UI framework, and a shared package of zod schemas that
-carries no React, DOM or Node so both sides compile against one contract.
+AiSolver CRM is a B2B sales CRM that serves many companies (tenants) from one
+deployment. It has accounts, contacts, leads, opportunities with line items,
+products, activities, notes and attachments, custom fields, automation rules,
+saved reports, an audit trail, CSV import and search.
 
-## Tenancy is the security boundary
+It is a pnpm monorepo with three parts: a Fastify 5 API, a React 19 + Vite web
+app with its own component kit and a small custom router, and a shared package
+of zod schemas that both sides compile against.
 
-Every tenant-owned table carries a \`tenant_id\`, and the one function that reads it,
-\`currentTenantId(req)\`, takes it from the authenticated request and *never* from a
-client-supplied field — a route that read a tenant id from the body or query string
-would be an isolation hole, so the convention is stated that bluntly in the code.
-A dedicated isolation test earns it: org A seeds one row of every object, then org
-B probes each id (expects 404) and every list and report (expects none of A's
-rows). Email is unique per tenant, case-insensitively, so two tenants can each have
+## Tenant isolation
+
+Every tenant-owned table has a \`tenant_id\`. One function, \`currentTenantId(req)\`,
+reads it from the authenticated request and never from anything the client
+sends.
+
+A dedicated test checks this. Org A creates one row of every kind. Org B then
+requests each ID and expects a 404, and runs every list and report and expects
+none of A's rows. Email is unique per tenant, so two tenants can each have
 \`alice@acme.com\`.
 
 ## One query path, no ORM
 
-Every query goes through a single raw \`pg\` pool and a \`sql\` tagged-template helper;
-nothing imports \`pg\` directly. The session is pinned to UTC and three libpq
-timeouts (connect, statement, idle-in-transaction) are set as startup parameters,
-so one hung statement cannot pin a connection forever.
+Every query goes through one \`pg\` pool and a \`sql\` tagged-template helper.
+Nothing else imports \`pg\`. The session runs in UTC, and three timeouts (connect,
+statement, idle-in-transaction) are set at startup so one stuck statement cannot
+hold a connection forever.
 
-## The enrichment crawler — the distinctive part
+## The enrichment crawler
 
-A BullMQ worker enriches leads from the open web, and the crawler is deliberately
-polite. It is public-GET only behind an SSRF guard that resolves each target and
-rejects private, loopback and link-local addresses (IPv4 and IPv6) *before* any
-fetch; it reads and honours \`robots.txt\` including \`crawl-delay\`, rate-limits per
-domain, identifies itself with a declared bot user-agent, caps a page at 2 MiB, and
-bounds redirects. There is no headless browser, no cookies or login, and no
-anti-bot evasion; gated platforms like LinkedIn or X are reached only through a
-public OpenGraph card or a licensed provider. Paid providers (Brave, Tavily, PDL,
-Apollo) stay dormant until their key is set — a request for an unconfigured one
-returns \`400 provider_not_configured\`.
+A BullMQ worker fills in lead details from the public web. The crawler:
 
-Provenance is first-class: every discovered record writes an \`enrichment_sources\`
-row (provider, \`source_url\`, \`fetched_at\`) and stores the untouched fetched page in
-object storage, while the lead itself carries only the merged business fields and
-no raw payload — so every fact can be traced to where it came from.
+- Only makes public GET requests.
+- Resolves each target first and rejects private, loopback and link-local
+  addresses (IPv4 and IPv6) before fetching. This blocks SSRF.
+- Follows \`robots.txt\`, including \`crawl-delay\`, and rate-limits per domain.
+- Identifies itself with a bot user-agent.
+- Stops reading a page at 2 MiB and limits redirects.
 
-## Lawful basis and erasure
+It uses no headless browser, no cookies or login, and no anti-bot tricks.
+Platforms like LinkedIn or X are only reached through a public OpenGraph card or
+a licensed provider. Paid providers (Brave, Tavily, PDL, Apollo) stay off until
+their key is set. Asking for one that is not configured returns
+\`400 provider_not_configured\`.
 
-The feature processes business-contact data only, on a stated legitimate-interest
-basis (GDPR Article 6(1)(f)) with a CCPA notice-at-collection, and does not build
-consumer profiles or touch special-category data. Erasure is a real endpoint:
-\`DELETE /api/leads/:id/enrichment\` hard-deletes that lead's provenance rows and
-writes an audit entry recording how many were removed; a full right-to-erasure
-response pairs it with deleting the lead.
+Every discovered record gets an \`enrichment_sources\` row with the provider, the
+\`source_url\` and \`fetched_at\`. The original page is kept in object storage. The
+lead holds only the merged business fields, so every fact can be traced to its
+source.
 
-## Testing & honest notes
+## Legal basis and deletion
 
-Vitest runs against a throwaway per-run Postgres database — a unique name minted per
-run, never the app database, migrated fresh, and dropped in a \`finally\` so a crash
-still cleans up — driving the real Fastify app through \`app.inject()\`. Tenant
-isolation, auth, CRUD, imports, reports and automation are covered. Two honest
-flags: the repo still labels itself "Stage 0 foundation" in its manifest though the
-full object model and the enrichment pipeline are built and tested; and links are
-omitted because the repository is private.`,
+The feature handles business-contact data only. The stated basis is legitimate
+interest (GDPR Article 6(1)(f)) with a CCPA notice at collection. It does not
+build consumer profiles or touch special-category data.
+
+\`DELETE /api/leads/:id/enrichment\` permanently deletes that lead's source rows
+and writes an audit entry with the count removed. A full erasure request also
+deletes the lead.
+
+## Tests and limits
+
+Vitest runs against a throwaway Postgres database created for each run and
+always dropped. Tests call the real Fastify app through \`app.inject()\`. They
+cover tenant isolation, auth, CRUD, imports, reports and automation.
+
+The repo's manifest still calls it "Stage 0 foundation", although the full
+object model and the enrichment pipeline are built and tested. The repository is
+private, so there are no links.`,
     graph: { cluster: 'commerce', weight: 2 },
     order: 9,
     featured: true,
@@ -1340,7 +1302,7 @@ omitted because the repository is private.`,
     slug: 'maitura',
     domain: 'commerce',
     summary:
-      'A Nigerian parcel-courier marketplace where the customer names the price and riders bid — a Go modular monolith whose ledger is the only module allowed to move money.',
+      'A parcel delivery marketplace for Nigeria. The customer names a price and riders bid. Built in Go, with one module that is the only one allowed to move money.',
     role: 'Solo engineer',
     stack: [
       'Go 1.26',
@@ -1351,66 +1313,67 @@ omitted because the repository is private.`,
       'Next.js 16',
       'rapid (property tests)',
     ],
-    heroText:
-      'The customer names the price and riders bid — and one module, the ledger, is the only thing allowed to move money.',
+    heroText: 'Customers name the price, riders bid, and only the ledger moves money.',
     longDescription: `## What it is
 
-Maitura (internally \`e-dispatch\`) is a parcel-courier marketplace for Nigeria —
-not ride-hailing — on inDrive's model: the customer names a price and riders bid
-for the job. It launches in Lagos and Kano together, "built for the tenth city":
-a city is a configuration row with a lifecycle (the \`config\` module owns the
-\`cities\` registry — vehicles, hours, pricing band), so expanding to a new city is
-an operations task rather than a release.
+Maitura (internally \`e-dispatch\`) is a parcel-courier marketplace for Nigeria.
+It is not ride-hailing. It works like inDrive: the customer names a price and
+riders bid for the job.
 
-## The architecture, as actually built
+It launches in Lagos and Kano together. A city is a row of configuration
+(vehicles, hours, pricing band), so adding a city is an operations task, not a
+code release.
 
-Maitura is a Go 1.26 modular monolith, service-shaped inside: twenty modules, each
-in the same hexagonal layout — \`domain\` (pure rules), \`application\` (use cases),
-\`ports\` (interfaces), \`adapters\` (Mongo, Redis, PSP) and \`transport\`. Contracts are
-protobuf over Connect (generated with buf), state lives in MongoDB (database
-\`edispatch\`, a replica set), and the event bus is Redis Streams. Five binaries run
-the platform: \`api\`, \`realtime\` (driver presence and location fan-out),
-\`reconcile\`, \`relay\` (the outbox publisher) and \`seed\`.
+## How it is built
 
-An honest note the repo forces: its own PLATFORM-TRACKER and ARCHITECTURE.md still
-describe a planning-stage Express/TypeScript design and say "no code exists," but
-the implemented backend is a substantial Go codebase — more than five hundred files
-across the modules and roughly 180 Go test files. Where the documents disagree with
-the code, the code is the truth, so this is a Go and protobuf platform, not the
-TypeScript one the older brief imagined.
+Maitura is one Go 1.26 application made of twenty modules. Every module has the
+same layout: \`domain\` (rules), \`application\` (use cases), \`ports\`
+(interfaces), \`adapters\` (Mongo, Redis, payment provider) and \`transport\`.
 
-## Money is the spine
+APIs are protobuf over Connect, generated with buf. Data is in MongoDB (a
+replica set). Events go over Redis Streams. Five programs run the platform:
+\`api\`, \`realtime\` (driver presence and location), \`reconcile\`, \`relay\` (the
+event publisher) and \`seed\`.
 
-Every monetary field is an integer in kobo and carries a \`Kobo\` suffix, so a float
-is visible on sight in review. The \`ledger\` module is the only one permitted to
-write a monetary entry, and the \`wallet\` is a projection over it — the same
-single-writer rule that keeps Settleo's books trustworthy. The invariant is pinned
-by a property test named for exactly what it forbids: the projection cannot drift
-from the journal.
+The repo's older planning documents describe an Express/TypeScript design and
+say "no code exists". They are out of date. The actual backend is Go: more than
+five hundred files and about 180 test files.
 
-## Modules that don't reach into each other
+## Money
 
-A module never reads another module's collections; it calls that module's
-application layer through a port or consumes its events. Events travel over Redis
-Streams behind a transactional outbox — a state change and its event commit in one
-MongoDB transaction, and the \`relay\` process publishes them — so nothing is ever
-emitted for a write that didn't commit and nothing committed is ever lost, with
-consumers idempotent by event id.
+Every money field is an integer in kobo, and its name ends in \`Kobo\`. A float
+stands out in code review.
 
-## Security and compliance, designed in first
+The \`ledger\` module is the only one allowed to write a money entry. The
+\`wallet\` is calculated from the ledger. Settleo uses the same rule. A property
+test checks that the wallet can never disagree with the ledger.
 
-The threat model was written before implementation. It ranks the assets an attacker
-wants and puts IAM itself at the top — the way to grant yourself the other seven,
-quietly and durably — so the \`iam\` policy engine lands before the handlers it
-protects, and revocation is a platform concern. Nigerian regulation is designed in:
-NIPOST for courier licensing, the NDPC for data protection, and a wallet-and-payments
-design shaped to stay off a CBN money-transmitter licence.
+## Modules keep to themselves
 
-## Honest limits
+A module never reads another module's collections. It calls the other module
+through an interface or listens for its events.
 
-The two Expo mobile apps (customer and driver) are scaffolded; the business
-dashboard, operations console and public tracking web app are not built yet; nothing
-is deployed; and links are omitted because the repository is private.`,
+A state change and its event are saved in one MongoDB transaction, and the
+\`relay\` program publishes the event afterwards. No event is sent for a write
+that failed, and no saved change loses its event. Consumers ignore events they
+have already handled.
+
+## Security and regulation
+
+The threat model was written before the code. It ranks what an attacker would
+want and puts the permission system first, because controlling it gives access
+to everything else. So the \`iam\` policy engine was built before the handlers
+it protects.
+
+Nigerian rules are part of the design: NIPOST for courier licensing, the NDPC
+for data protection, and a wallet and payments design meant to avoid needing a
+CBN money-transmitter licence.
+
+## Limits
+
+The two mobile apps (customer and driver) are scaffolded. The business
+dashboard, operations console and public tracking site are not built yet.
+Nothing is deployed. The repository is private, so there are no links.`,
     graph: { cluster: 'commerce', weight: 2 },
     order: 10,
     featured: true,
@@ -1423,7 +1386,7 @@ is deployed; and links are omitted because the repository is private.`,
     slug: 'aisolver',
     domain: 'tools-labs',
     summary:
-      'A collaborative task and project platform with built-in AI agents that can actually do the work — kept honest by a custom architecture check that fails the build on any structural violation.',
+      'A task and project platform with built-in AI agents that work on your data. A custom check fails the build when the code structure is broken.',
     role: 'Solo engineer',
     stack: [
       'React 19',
@@ -1436,57 +1399,54 @@ is deployed; and links are omitted because the repository is private.`,
       'WebSocket',
       'Zod',
     ],
-    heroText:
-      'A custom architecture check that fails the build — structural decay held at zero.',
+    heroText: 'A task platform with AI agents, and a build check that guards its structure.',
     longDescription: `## What it is
 
-Aisolver (internally "taskwise") undersells itself as "a rebuilt task manager." It's
-really a collaborative task- and project-management platform with **built-in AI
-agents that act on the user's own data** — its own doc frames it as "Todoist +
-Notion + a team of AI assistants that can actually do the work." Every user gets a
-personal assistant agent, can hire specialist agents, and share them with a team. The
-familiar task-manager surface — lists, drag-drop, a calendar, files, contacts — is
-the *substrate* the agents operate on, not the whole product.
+Aisolver (internally "taskwise") is a task and project management platform with
+built-in AI agents that work on the user's own data. Its own doc describes it as
+"Todoist + Notion + a team of AI assistants that can actually do the work."
 
-## The architecture check that fails the build
+Every user gets a personal assistant agent, can hire specialist agents, and can
+share them with a team. The usual task-manager features (lists, drag and drop, a
+calendar, files, contacts) are what the agents work on.
 
-My favourite piece is a small, zero-dependency tool that guards the codebase's shape
-and **exits with an error on any violation**, so CI and the pre-push hook fail.
-"Please don't import the database from the route layer" is a code-review plea that
-erodes under deadline; a red check does not get tired. It forbids a handful of
-specific kinds of decay — an upper layer being imported by a lower one, one route
-importing another — and, most interestingly, it holds the number of **circular
-imports at exactly zero**. A comment records the burn-down as each cycle was cut:
-106 → 43 → 13 → 10 → 0. Only *static* imports count, because a deliberately deferred
-(dynamic) import is the sanctioned way to break a cycle and creates no load-order
-hazard.
+## A structure check that fails the build
 
-## SQL injection made a compile error
+A small script with no dependencies checks the shape of the codebase and exits
+with an error on any violation. CI and the pre-push hook both run it. A rule in
+a code review gets skipped under deadline; a failing build does not.
 
-Every database query platform-wide goes through a tagged-template helper, and the
-plain-string version was deliberately deleted — so raw-string SQL simply **doesn't
-compile**. The type-checker is the gate. Parameterizing queries stops being a habit
-you can forget and becomes a property the compiler enforces; there's one audited
-escape hatch for the rare unavoidable case.
+It blocks a few specific problems: a lower layer importing an upper one, one
+route importing another, and circular imports. The limit for circular imports is
+zero. A comment records how the count came down: 106, 43, 13, 10, 0.
+
+Only static imports count. A dynamic import is the approved way to break a
+cycle.
+
+## SQL injection cannot compile
+
+Every database query goes through a tagged-template helper. The plain-string
+version was deleted, so a raw SQL string does not compile. There is one reviewed
+exception for the rare case that needs it.
 
 ## Live updates that survive a reconnect
 
-Real-time updates run over WebSockets, behind a small swappable interface. Per user
-it keeps a ring buffer of recent messages, so a client that briefly drops can
-reconnect and replay what it missed; if the server restarted in the meantime, the
-client is told the buffer is gone and falls back to a full refetch — an
-at-least-once design with explicit gap detection rather than silent loss.
+Real-time updates use WebSockets. The server keeps a buffer of recent messages
+per user. A client that drops briefly can reconnect and get what it missed. If
+the server restarted in between, the client is told the buffer is gone and
+reloads everything.
 
-## Testing, deploy & security posture
+## Tests, deploy and security
 
-Web unit tests run in a headless DOM; the API has two test harnesses — a fast,
-deterministic one with no LLM that's the everyday gate, and a slower,
-non-deterministic one for agent behaviour — under a "no flaky tests" policy, and the
-architecture check is a hard CI gate. Security: invite-only signup, admin pinned to a
-single account plus 2FA, HTML sanitisation on inbound mail, and parameterized SQL
-enforced by the type system. Deploy is AWS/EKS via ordered Terraform stacks, a
-private-only cluster API, a managed Postgres database, and a CDN-fronted single-page
-app.`,
+Web unit tests run in a headless DOM. The API has two test setups: a fast one
+with no LLM that runs every day, and a slower one for agent behaviour. Flaky
+tests are not allowed.
+
+Security: invite-only signup, admin limited to one account with 2FA, HTML
+sanitising on incoming mail, and parameterized SQL enforced by the type system.
+
+It deploys to AWS/EKS with Terraform, a private-only cluster API, a managed
+Postgres database, and the web app served from a CDN.`,
     graph: { cluster: 'tools-labs', weight: 2 },
     order: 1,
     featured: true,
@@ -1497,39 +1457,38 @@ app.`,
     slug: 'fivestick',
     domain: 'tools-labs',
     summary:
-      'A single-page marketing site for an AI-automation consultancy — static content, no backend, one interactive animation, and full SEO.',
+      'A one-page marketing site for an AI automation consultancy. Static content, no backend, one animation, and full SEO.',
     role: 'Solo engineer',
     stack: ['Next.js 16', 'TypeScript', 'Tailwind v4 (CSS-first)', '@base-ui/react', 'lucide-react'],
-    heroText: 'When a static site is the correct amount of engineering.',
+    heroText: 'A marketing site that needed no backend, so it has none.',
     longDescription: `## What it is
 
-Fivestick is the marketing site for an AI-automation consultancy. It's a single-page
-Next.js site whose main call-to-action pushes visitors to WhatsApp or a free
+Fivestick is the marketing site for an AI automation consultancy. It is a
+one-page Next.js site. Its main button sends visitors to WhatsApp or a free
 30-minute audit call.
 
-## Static content — but not a static export (the honest distinction)
+## No backend
 
-The site is fully static in *content* — **no backend at all**: no API routes, no
-server actions, no database, no auth. But it's worth being precise: the config does
-*not* turn on Next's static-export mode, so the build is still a standard server
-bundle that assumes a Node runtime, not a folder of plain HTML. The case study says
-"static content / no backend," not "static export." There's exactly one interactive
-piece — a dependency-free SVG animation. Conversions go to a third-party WhatsApp
-link, so there's no form handler or lead database to secure.
+The site has no API routes, no server actions, no database and no login. The
+only interactive part is an SVG animation with no dependencies. Leads go to a
+WhatsApp link, so there is no form handler or lead database to secure.
 
-## SEO, styling & an honest finding
+The content is static, but the build is not a static export. Next's
+static-export mode is not turned on, so the build is a normal server bundle that
+expects a Node runtime.
 
-Crawler discoverability comes purely from static metadata — sitemap, robots, social
-images, a web manifest, and JSON-LD. One honest finding: a component library was
-scaffolded but never used — its folder doesn't exist and its helpers are never
-imported; the page uses hand-written components. There's no test runner (a defensible
-scope for a static brochure) and no environment files to leak.
+## SEO and styling
 
-## Why it's here
+Search engines find the site through static metadata: a sitemap, robots file,
+social images, a web manifest and JSON-LD.
 
-It's the "right amount of engineering" counterpoint: a landing page's job is narrow —
-load fast, read clearly, convert — and a CMS or heavy app shell would be over-building.
-The interesting decision is knowing where to stop.`,
+A component library was set up but never used. The page uses hand-written
+components. There is no test runner and there are no environment files.
+
+## Why it is listed here
+
+A landing page has to load fast, read clearly and get people to click. A CMS or
+a full app would have been more than the job needed.`,
     graph: { cluster: 'tools-labs', weight: 1 },
     order: 2,
     featured: true,

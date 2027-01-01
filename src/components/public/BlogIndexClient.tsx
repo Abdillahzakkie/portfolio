@@ -45,7 +45,7 @@ export function BlogIndexClient({ posts }: BlogIndexClientProps) {
       </div>
 
       {posts.length === 0 ? (
-        <EmptyState glyph="✎" title="No posts yet" body="New writing is on the way — check back soon." />
+        <EmptyState glyph="✎" title="No posts yet" body="Nothing published here yet." />
       ) : filtered.length === 0 ? (
         <EmptyState
           glyph="✎"

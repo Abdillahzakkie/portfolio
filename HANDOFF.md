@@ -329,3 +329,9 @@ correct→works & old rejected, stored as `$2` bcrypt; 11 site settings reflect 
   bundle 358→215 kB). 7 atomic commits `cadd3d5..8d4713e` pushed to `origin/master`; `develop`
   branch created from that HEAD. No orphaned processes (port 3200 free; 3000 is the owner's separate
   `adverta` app, untouched).
+
+## Pushing content changes to production
+Site content lives in MongoDB, so editing `content/*.ts` alone changes nothing live.
+Set `SEED_ON_BUILD=1` on Vercel and redeploy: the build runs `pnpm seed` first, which
+overwrites every project/post whose slug is in `content/`. Set it back to `0` afterwards,
+or later deploys will keep overwriting edits made in `/admin`.

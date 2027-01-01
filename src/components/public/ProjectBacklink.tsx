@@ -21,7 +21,7 @@ export function ProjectBacklink({ project, domain, variant }: ProjectBacklinkPro
   const tag =
     variant === 'banner'
       ? project.tagline
-      : 'See the full case study and related write-ups.';
+      : 'Read the case study and related posts.';
 
   const accent: CSSProperties = domain
     ? clusterVars(domain)

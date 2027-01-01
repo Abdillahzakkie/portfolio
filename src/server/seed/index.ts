@@ -34,7 +34,7 @@ try {
 import type { ProjectSeedInput, PostSeedInput } from '@/server/models';
 
 const { connectToDatabase, disconnectFromDatabase } = await import('@/server/db/connect');
-const { Project, Post, User } = await import('@/server/models');
+const { Project, Post, User, SiteSettings } = await import('@/server/models');
 const { computeReadingTime } = await import('@/server/services');
 const { hashPassword } = await import('@/server/auth/password');
 // Content lives at repo-root `content/` (tech-writer's slice). The `@/*` alias
@@ -195,6 +195,16 @@ async function main(): Promise<void> {
   await seedPosts(posts, projectSlugs);
   await rebuildRelatedPostSlugs(projectSlugs);
   await seedAdmin();
+
+  // Content removed from `content/` stays in the DB otherwise (upserts never delete).
+  await Project.deleteOne({ slug: 'labs' });
+  await Post.deleteOne({ slug: 'labs-cpp23-spaceship' });
+  // The settings doc is created with the model default on first read, so a changed
+  // default never reaches an existing DB. Only replace it if the owner hasn't edited it.
+  await SiteSettings.updateOne(
+    { siteDescription: { $regex: '^A body of engineering work as a star map' } },
+    { $set: { siteDescription: SiteSettings.schema.path('siteDescription').options.default } },
+  );
 
   console.log('✔ seed complete');
 }
