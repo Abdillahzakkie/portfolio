@@ -53,7 +53,7 @@ const siteSettingsSchema = new Schema(
     siteDescription: {
       type: String,
       default:
-        'A body of engineering work as a star map — Web3, Security, Commerce and Tools, with a companion write-up per project.',
+        'Projects and write-ups by Abdullah Zakariyya, a software engineer working on Web3, security and commerce products.',
       trim: true,
     },
     githubUrl: {

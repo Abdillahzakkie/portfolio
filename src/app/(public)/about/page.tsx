@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'About',
   description:
-    'Abdullah Zakariyya — an engineer building across Web3, security, and Nigeria-focused commerce.',
+    'Abdullah Zakariyya is a software engineer building Web3, security and commerce products.',
 };
 
 const DISCIPLINES: { key: string; glyph: string; label: string; body: string }[] = [
@@ -19,25 +19,25 @@ const DISCIPLINES: { key: string; glyph: string; label: string; body: string }[]
     key: 'web3',
     glyph: '◆',
     label: 'Web3',
-    body: 'Non-custodial settlement, on-chain indexing, NFT tooling and smart contracts — systems where the trust boundary has to stay small and auditable.',
+    body: 'Crypto settlement, escrow, NFT tooling and smart contracts.',
   },
   {
     key: 'security',
     glyph: '▲',
     label: 'Security',
-    body: 'Mobile threat defense and forensic artifact matching — reading device signals and checking them against structured threat intelligence.',
+    body: 'Device protection and spyware detection for desktops and phones.',
   },
   {
     key: 'commerce',
     glyph: '●',
     label: 'Commerce',
-    body: 'Nigeria-focused marketplaces on a repeatable Next.js + Mongo/Redis reference architecture I clone and adapt across products.',
+    body: 'Marketplaces and business apps, mostly for Nigeria, built on a backend template I reuse.',
   },
   {
     key: 'tools',
     glyph: '✦',
     label: 'Tools / Labs',
-    body: 'Productivity tools, marketing sites, and sandboxes for learning — where new stacks and ideas get a first run.',
+    body: 'Productivity tools and marketing sites.',
   },
 ];
 
@@ -73,17 +73,15 @@ export default async function AboutPage() {
 
       <div className="prose">
         <p className="lead" style={{ fontSize: 19, color: 'var(--text-muted)' }}>
-          I&apos;m an engineer who works across four fairly different disciplines, and I
-          like keeping the seams between them clean. Most of what I build shares one
-          instinct: make the trust-critical part small, explicit, and easy to reason
-          about — then let everything else be downstream of that discipline.
+          I&apos;m a software engineer. I build Web3 platforms, security tools and
+          commerce apps. In most of my projects I try to keep the part that handles
+          money or permissions small and easy to check.
         </p>
         <p>
-          The home page is the honest version of this résumé: a star map of real
-          projects, grouped by the field they belong to. Bigger stars are the work
-          I&apos;ve invested the most in; a glow means there&apos;s a written story behind
-          it. Open any project to read the case study, and follow it into the
-          companion write-ups.
+          The home page shows my projects as a map, grouped by field. Bigger dots are
+          the projects I&apos;ve put the most work into, and a glow means there is a
+          blog post about it. Open a project to read what it does and how it was
+          built.
         </p>
       </div>
 

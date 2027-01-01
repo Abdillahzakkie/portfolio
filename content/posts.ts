@@ -1,67 +1,58 @@
 import type { PostSeedInput } from '@/server/models';
 
 /**
- * Companion blog posts — one per featured project.
+ * Blog posts, one per project. `projectSlug` must match a slug in
+ * `./projects.ts`.
  *
- * Every post's `projectSlug` is the EXACT slug of a project in `./projects.ts`
- * (which mirrors the registry in `docs/design/00-concept.md §3`). This is the
- * required post → project link (ACCEPTANCE #3).
+ * Status:
+ *   - `published`: write-ups of my own products.
+ *   - `draft`: client or company work (GKOI, Settleo, Exedos) and security
+ *     internals (Sentova). I publish these by hand.
  *
- * Each `body` is a deep technical write-up grounded in the real repo — actual
- * data structures, protocols, and short verbatim code — and is meant to
- * COMPLEMENT (not duplicate) the project case-study in `./projects.ts`.
- *
- * `status` policy (HANDOFF decision #2 + authoring rule):
- *   - `published` — neutral engineering write-ups of the owner's own products.
- *   - `draft`     — anything about CLIENT platforms (GKOI, Settleo) or SECURITY
- *                   detection internals (Sentova / Sentova MTD). These stay
- *                   architecture/decision level (no secrets, no exploitable
- *                   specifics) and the owner publishes them manually.
- *
- * `readingTime` is intentionally omitted — the service computes it from `body`.
- * `publishedAt` is set only on published posts (drafts stay null by default).
- * Content is grounded in each repo's real source; no invented benchmarks,
- * versions, or dates.
+ * `readingTime` is computed from `body`. `publishedAt` is only set on
+ * published posts.
  */
 export const posts: PostSeedInput[] = [
-  // ─────────────────── Settleo (client / fintech → draft) ───────────────────
+  // ─────────────────── Settleo (client, draft) ───────────────────
   {
     title: 'Building a double-entry ledger on TigerBeetle',
     slug: 'settleo-single-writer-ledger-tigerbeetle',
     status: 'draft',
     projectSlug: 'settleo',
     excerpt:
-      'In Settleo, only one service is ever allowed to move money — and that single rule is what makes every balance trustworthy.',
+      'In Settleo, only one service is allowed to move money. Here is how that ledger is built.',
     tags: ['typescript', 'tigerbeetle', 'grpc', 'ledger', 'fintech', 'double-entry'],
     seo: {
       metaTitle: 'Building a double-entry ledger on TigerBeetle — Settleo',
       metaDescription:
-        'Why Settleo makes one service the sole writer to a TigerBeetle double-entry ledger, with u128 integer money, two-phase holds, and a rebuild-from-log durability story.',
+        'How Settleo makes one service the only writer to a TigerBeetle ledger, with integer money, two-phase holds, and a read model that can be rebuilt from the transfer log.',
     },
-    body: `In Settleo, exactly one service is allowed to move money: \`settleo-ledger\`.
-Every other service can *describe* what should happen, but only the ledger records
-the debits and credits that make it real. It is the sole writer to the money
-database; everyone else asks it over the network. That single-writer rule is the
-whole reason a balance can be trusted.
+    body: `In Settleo, one service is allowed to move money: \`settleo-ledger\`. Other
+services can ask for a transfer, but only the ledger records it. It is the only
+writer to the money database. That is why a balance can be trusted.
 
-## Double-entry, on a database built for it
+## Double-entry on a database built for it
 
-Double-entry accounting is old and boring, which is exactly what you want near
-money: every transfer takes an amount from one account and adds the same amount to
-another, so value can never appear or vanish. The ledger runs on TigerBeetle, a
-database that understands accounts and transfers as first-class things, so it
-leans on that instead of hand-rolling a balances table. A handful of rules are
-pinned down and property-tested: balances always balance, available balance never
-goes negative, applying the same transfer twice equals applying it once, and a
-hold posts *or* voids exactly once.
+Double-entry accounting is simple. Every transfer takes an amount from one
+account and adds the same amount to another, so money cannot appear or
+disappear. The ledger runs on TigerBeetle, a database that has accounts and
+transfers built in, so I did not have to write my own balances table.
 
-## A pure reducer as the spec
+A few rules are property-tested:
 
-The most useful trick in the repo is that those rules live in a *pure, in-memory*
-\`Ledger\` class with no I/O and no clock. It is both the specification the real
-database adapter must match and a fast fake for higher-level tests. Its batch
-method captures idempotency and all-or-nothing rollback in a few lines — snapshot,
-try, restore on failure:
+- Balances always balance.
+- An available balance never goes negative.
+- Applying the same transfer twice has the same effect as applying it once.
+- A hold is either posted or cancelled, exactly once.
+
+## The rules as plain code
+
+Those rules also live in an in-memory \`Ledger\` class with no I/O and no clock.
+It does two jobs. It is the specification the real database adapter has to
+match, and it is a fast fake for higher-level tests.
+
+Its batch method takes a snapshot, applies the transfers, and restores the
+snapshot if anything fails:
 
 \`\`\`ts
 postTransfers(transfers: readonly Transfer[]): void {
@@ -79,107 +70,110 @@ postTransfers(transfers: readonly Transfer[]): void {
 }
 \`\`\`
 
-Overdrafts are refused by construction in both the reducer and TigerBeetle, so the
-integration test is a real cross-check rather than a tautology.
+Both this class and TigerBeetle refuse overdrafts, so the integration test
+compares two independent implementations.
 
 ## Money is never a float
 
-Amounts are integer minor units, too large for a normal JavaScript number, so they
-cross the wire as a decimal string and live as \`bigint\` internally. There is no
-floating-point path anywhere near a balance.
+Amounts are integers in the smallest unit of the currency. They can be too large
+for a JavaScript number, so they travel as decimal strings and are \`bigint\`
+inside the service.
 
-## Idempotency across a type boundary
+## Safe retries
 
-TigerBeetle wants a numeric id and the domain speaks string ids, so the bridge is
-deterministic: hash the string id and use the result as the numeric id. The same
-string always maps to the same id, so a retry becomes a no-op rather than a
-double-spend.
+TigerBeetle wants numeric IDs and the rest of the system uses string IDs. The
+ledger hashes the string ID to get the numeric one. The same string always gives
+the same number, so a retried transfer is a no-op instead of a second payment.
 
 ## Two-phase holds
 
-A hold reserves money now and commits or releases it later, and the timeout lives
-in the database: TigerBeetle auto-voids an expired hold itself, so the client never
-drives expiry. A settlement that pays a buyer and a fee at once is a linked batch
-that commits together or not at all.
+A hold reserves money now and is committed or released later. The timeout lives
+in the database: TigerBeetle cancels an expired hold by itself. A settlement
+that pays a buyer and a fee at the same time is a linked batch. Either all of it
+commits or none of it does.
 
-## The hard part: signing a gRPC body
+## Signing a gRPC body
 
-Every internal call is signed over the request body, but the wire format quietly
-drops empty and zero fields — so a naive signature breaks the moment one is
-dropped. The fix is a shared canonical form: drop those defaults, sort the keys,
-JSON-encode — computed identically by sender and verifier so the signature survives
-the round trip. Because the signature covers the body, it is checked per handler,
-and the signed name is the fully-qualified RPC path so a signature for one call
-can't be replayed against another.
+Every internal call is signed over the request body. The wire format drops empty
+and zero-value fields, so a signature computed over the original object breaks
+when a field is dropped.
 
-## Durability, stated honestly
+The fix is a shared canonical form: drop the default values, sort the keys, and
+JSON-encode. The sender and the verifier compute it the same way. The signed
+name is the full RPC path, so a signature for one call cannot be reused for
+another.
 
-TigerBeetle and the MongoDB read model cannot share a transaction, so the read
-model is treated as a cache that is always **rebuildable from the transfer log**.
-The ledger stages an event per transfer through a transactional outbox, and a
-projector replays that log to rebuild balances and history. A reconciliation pass
-then cross-checks the two field by field and requires zero drift. The honest
-footnote: that only *means* something once the real event sources are wired end to
-end — until then it's a guardrail proving the two derived paths agree, not a claim
-that the whole platform has been reconciled in production. The ledger is
-authoritative; the projection is a cache that can always be reconstructed.`,
+## Durability
+
+TigerBeetle and the MongoDB read model cannot share a transaction. So the read
+model is treated as a cache that can always be rebuilt from the transfer log.
+
+The ledger stages one event per transfer through a transactional outbox. A
+projector replays those events to build balances and history. A reconciliation
+pass then compares the two field by field and expects no differences.
+
+One limit: the real event sources are not all connected end to end yet. Today
+the reconciliation proves that the two derived paths agree. It is not yet proof
+that the whole platform reconciles in production.`,
   },
 
-  // ─────────────────── NFTMixer (Go) — neutral → published ───────────────────
+  // ─────────────────── NFTMixer (Go), published ───────────────────
   {
-    title: 'Rewriting a .NET Blazor app in Go without losing parity',
+    title: 'Rewriting a .NET Blazor app in Go',
     slug: 'nftmixer-net-to-go-parity-rewrite',
     status: 'published',
     publishedAt: '2026-07-10T09:00:00.000Z',
     projectSlug: 'nftmixer-go',
     excerpt:
-      'Porting an old .NET app to Go and Next.js, where most of the work turned out not to be Go at all — and the best parts were the bugs we refused to carry over.',
+      'I ported an old .NET app to Go and Next.js. Most of the work was frontend, and some of the old behaviour was left behind on purpose.',
     tags: ['go', 'dotnet', 'nextjs', 'rewrite', 'siwe'],
     seo: {
-      metaTitle: 'Rewriting a .NET Blazor app in Go without losing parity',
+      metaTitle: 'Rewriting a .NET Blazor app in Go',
       metaDescription:
-        'What survived the port from C#/.NET 6 Blazor Server to Go + Next.js, why 70% of a "Go rewrite" was frontend, and the deliberate parity breaks that fixed the original.',
+        'What carried over from C#/.NET 6 Blazor Server to Go and Next.js, why 70% of the rewrite was frontend, and which old behaviour was deliberately changed.',
     },
-    body: `"Rewrite it in Go" is a satisfying sentence. In this case it was also, mostly, a
-lie — and noticing that early is what made the rewrite tractable.
+    body: `The plan was "rewrite it in Go". In practice most of the work was not Go.
+Knowing that early made the project manageable.
 
-## Blazor Server *is* the UI
+## Blazor Server is the UI
 
-The original NFTMixer is a C#/.NET 6 Blazor Server app. Blazor Server renders the
-page on the server and pushes screen updates to the browser over a live socket, and
-Go has no equivalent. So while the generation engine, database access, storage, and
-wallet auth all port to Go cleanly, roughly **70% of the work was frontend**,
-rebuilt from scratch in a Next.js app. Budgeting for that up front is the
-difference between a plan and a surprise.
+The original NFTMixer is a C#/.NET 6 Blazor Server app. Blazor Server renders
+the page on the server and pushes updates to the browser over a live socket. Go
+has nothing like it.
 
-One more decision removed most of the remaining risk: **the migration has no
-cutover.** Existing data was declared expendable and the schema is new, so there
-was no dual-write window, no backfill, and none of the "does the old row map to the
-new shape" edge cases — which is normally the single largest source of rewrite
-risk.
+The generation engine, database access, storage and wallet login all ported to
+Go without trouble. But about 70% of the work was frontend, rebuilt from scratch
+in Next.js. I planned for that from the start.
 
-## Parity means behaviour, not files
+One more decision removed most of the remaining risk: there was no data
+migration. The existing data was declared disposable and the schema is new. No
+dual writes, no backfill, and no mapping old rows to new shapes. That is usually
+the riskiest part of a rewrite.
 
-"Functional parity" here is a defined checkpoint, and it means matching *behaviour*,
-not porting files. That framing is what let me *leave things behind on purpose*.
-Three kinds of C# code were deliberate non-ports:
+## Matching behaviour, not files
 
-- **Dead code** — a whole generator library that wasn't actually the live engine,
-  plus superseded components that were referenced but unreachable.
-- **Dangerous code** — an unauthenticated \`pg_dump\` export endpoint and a
-  committed live Pinata key. Porting those faithfully would just have reproduced
-  the debt.
-- **Unfinished code** — an IPFS publish that returned before it uploaded. There
-  was no working behaviour to preserve.
+The goal was for the new app to behave like the old one. It was not to port
+every file. That let me leave three kinds of C# code behind:
 
-## Authentication that actually authenticates
+- **Dead code.** A whole generator library that was not the live engine, plus
+  old components that nothing could reach.
+- **Dangerous code.** An unauthenticated \`pg_dump\` export endpoint and a live
+  Pinata key committed to the repo.
+- **Unfinished code.** An IPFS publish function that returned before it
+  uploaded anything.
 
-The original's "auth" believed whatever wallet the browser named — no signature,
-anywhere. The Go app does real SIWE: parse the message strictly, recover who
-actually signed it, consume a single-use nonce **issued to that exact wallet**, and
-only then mint a session. Recovery deliberately avoids pulling in go-ethereum —
-its library code is LGPL-3.0 and would put a source/relink obligation on a
-proprietary binary — and needs only two permissively-licensed primitives:
+## Real login
+
+The original believed whatever wallet address the browser sent. There was no
+signature check at all.
+
+The Go app uses Sign-In with Ethereum. It parses the message strictly, recovers
+the address that signed it, uses up a one-time nonce issued to that exact
+wallet, and only then creates a session.
+
+I did not use go-ethereum for signature recovery. Its library code is LGPL-3.0,
+which adds obligations for a proprietary binary. Recovery needs only two
+permissively licensed primitives:
 
 \`\`\`go
 v := sig[64] // Ethereum [R||S||V]; dcrd wants [V||R||S]
@@ -190,66 +184,64 @@ copy(compact[1:], sig[:64])
 pub, _, err := ecdsa.RecoverCompact(compact, EIP191Hash(message))
 \`\`\`
 
-Ownership then comes from the session and is folded into the database query itself,
-so a handler that forgets to check simply finds no document and returns not-found —
-there is no unfiltered read to leak by mistake. Sessions expire through a database
-TTL index instead of living forever in an in-memory map whose cleanup method was
-empty.
+Ownership comes from the session and is part of the database query. A handler
+that forgets to check ownership finds no document and returns not-found.
+Sessions expire through a database TTL index. In the old app they lived forever
+in an in-memory map.
 
-## Deliberate parity *breaks* that are fixes
+## Places where the new app behaves differently
 
-A rewrite is the one chance to be correct where the original was wrong, and each
-fix is pinned by a test. The original shipped two different generators, one of
-which could **hang** when it ran out of unique combinations; the Go engine folds
-both into one generator with a **bounded retry** that returns a clean exhaustion
-error instead of spinning. Numbering that used to leave gaps is now gap-free;
-layers that used to misalign are all resized to the output; and flat metadata that
-no marketplace accepted was replaced with a schema marketplaces actually read.
+Some old behaviour was wrong, and the rewrite was the chance to fix it. Each fix
+has a test.
 
-## Rendering can't be identical, and that's fine
+- The original had two generators, and one could hang when it ran out of unique
+  combinations. The Go engine has one generator that retries a limited number of
+  times and then returns a clear error.
+- Numbering used to have gaps. Now it does not.
+- Layers used to misalign. Now every layer is resized to the output size.
+- The old flat metadata was not accepted by any marketplace. The new schema is
+  one marketplaces read.
 
-Go's image encoder isn't the C# one, so the rendered bytes differ. Rather than
-chase an impossible exact-match, the render tests check **perceptual structure**,
-while the metadata JSON — which *must* be byte-stable for a marketplace — is checked
-exactly. Parity with the intent, not the mistake. That is the whole discipline of
-this rewrite in one line: keep the behaviour worth keeping, fix the behaviour that
-was wrong, and refuse to port the behaviour that never should have existed.`,
+## Images are not byte-identical
+
+Go's image encoder is not the C# one, so the rendered bytes differ. The render
+tests compare the visual structure of the image. The metadata JSON has to be
+stable for marketplaces, so that is compared exactly.`,
   },
 
-  // ─────────────────── GKOI Platform (client → draft) ───────────────────
+  // ─────────────────── GKOI Platform (client, draft) ───────────────────
   {
-    title: 'A Merkle-proof whitelist that scales apart from the mint',
+    title: 'A Merkle allow-list as its own service',
     slug: 'gkoi-merkle-whitelist',
     status: 'draft',
     projectSlug: 'gkoi-platform',
     excerpt:
-      'Why GKOI runs its mint allowlist as its own small service, and how it proves an address belongs on the list cheaply — without putting the whole list on the blockchain.',
+      'Why GKOI runs its mint allow-list as a separate small service, and how it proves an address is on the list without putting the list on-chain.',
     tags: ['web3', 'merkle', 'nft', 'nodejs', 'ipfs'],
     seo: {
-      metaTitle: 'A Merkle-proof whitelist that scales apart from the mint',
+      metaTitle: 'A Merkle allow-list as its own service',
       metaDescription:
-        'How gkoi-whitelist builds a keccak256(address) Merkle tree with merkletreejs sortPairs, puts only a 32-byte root on-chain, and serves consistent proofs via snapshot caching and explicit invalidation.',
+        'How gkoi-whitelist builds a Merkle tree of addresses, puts only a 32-byte root on-chain, and keeps proofs consistent with the root by caching the address list.',
     },
-    body: `A mint is a stampede, and the worst place to find a bottleneck is the one request
-path that also decides who is allowed to pay you. GKOI carves its allowlist out
-into a service of its own — \`gkoi-whitelist\` — so it can scale, fail, and be
-audited on its own. This post follows one thing end to end: how an address becomes
-proof that it's on the list, and how that proof gets checked cheaply at mint time.
+    body: `During a mint, a lot of people hit the system at once. GKOI keeps its
+allow-list in a separate service, \`gkoi-whitelist\`, so it can scale, fail and be
+audited apart from everything else. This post follows one thing: how an address
+proves it is on the list, and how that proof is checked at mint time.
 
-## Why Merkle, and what actually goes on-chain
+## Why a Merkle tree
 
 Storing thousands of allowed addresses on the blockchain is expensive. A Merkle
-tree solves that: it folds the whole list into a single 32-byte fingerprint (the
-**root**) that the contract stores, while each user carries only a small **proof**
-that their address is in the list. That's the whole scaling property — the list can
-grow to any size without changing what lives on-chain or what a mint costs.
+tree reduces the whole list to one 32-byte value, the root. The contract stores
+the root. Each user carries a small proof that their address is in the list.
 
-## Build: hashed addresses, order-independent pairs
+The list can grow to any size without changing what is stored on-chain or what a
+mint costs.
 
-Each address is hashed into a leaf, and the tree is built with a setting
-(\`sortPairs\`) that sorts each pair before hashing. That makes the tree
-order-independent, so the contract can rebuild the same root without the service
-and the contract having to agree on any ordering:
+## Building the tree
+
+Each address is hashed into a leaf. The tree is built with \`sortPairs\`, which
+sorts each pair before hashing. The contract can then rebuild the same root
+without agreeing on an order with the service:
 
 \`\`\`ts
 const hashedAddresses = addresses.map((addr) => ethers.keccak256(addr));
@@ -260,68 +252,66 @@ return \`0x\${root.toString("hex")}\`;
 \`\`\`
 
 An operator sets that root on the mint contract. The service never writes
-on-chain — it only ever answers three reads (the root, a given address's proof, and
-whether an address is on the list) plus admin add/remove. At mint the contract
-rebuilds the root from the user's proof, and because the pairs are order-independent,
-it always agrees with the service's root. (It's a **different tree** from SeaDrop's
-own allowlist, whose leaves carry per-minter parameters — same idea, different
-payload.)
+on-chain. It answers three reads (the root, the proof for an address, and
+whether an address is listed) plus admin add and remove.
 
-## The correctness trap: cache the list, not the tree
+This is a different tree from SeaDrop's own allow-list, whose leaves also carry
+per-minter parameters.
 
-The hashing work still has to stay off the request hot path, but caching a built
-tree invites drift — rebuild it slightly differently and a served proof no longer
-matches the served root. So the cache stores the **sorted list of addresses**
-instead: the exact input the helpers hash. Rebuilding from that is byte-identical
-to a cold build, so a cached proof is *always* consistent with the cached root.
-Root and list share one version and are invalidated together, so a change shows up
-on the next read, and the full-list read that feeds the tree is hard-capped so it
-can never stream back an unbounded result. Contract metadata is pinned to IPFS and
-cached for 24 hours — and **only successful pins are memoized**, so a failed pin is
-never cached as a permanent answer.
+## Cache the list, not the tree
 
-## Why a whole service for this
+The hashing should not happen on every request, so something has to be cached.
+Caching a built tree is risky: rebuild it slightly differently and a proof no
+longer matches the root.
 
-Whitelisting and authentication are the mint-critical surfaces, so they live apart
-from the large \`gkoi-server\` — each small enough to reason about, each shipping its
-own security and audit docs, each enforcing its own scoped, signed calls. There's no
-shared database and no ambient admin key. The allowlist doesn't
-just scale apart from the mint — it fails and gets audited apart from it too.`,
+So the cache stores the sorted list of addresses, which is the exact input to
+the hashing. A tree rebuilt from it is identical to a fresh one. The root and
+the list share one version and are cleared together, so a change shows up on the
+next read. The full-list read is capped so it can never return an unbounded
+result.
+
+Contract metadata is pinned to IPFS and cached for 24 hours. Only successful
+pins are cached, so a failed pin is retried.
+
+## Why a separate service
+
+The allow-list and login decide who can mint. They live apart from the large
+\`gkoi-server\`. Each is small enough to read in full, has its own security and
+audit docs, and only accepts signed calls with limited permissions. There is no
+shared database and no shared admin key.`,
   },
 
-  // ─────────────────── GKOI Contracts (client → draft) ───────────────────
+  // ─────────────────── GKOI Contracts (client, draft) ───────────────────
   {
-    title: 'Royalties that survive the secondary market: ERC721-AC',
+    title: 'How the GKOI collection enforces royalties',
     slug: 'erc721ac-enforceable-royalties',
     status: 'draft',
     projectSlug: 'gkoi-contracts',
     excerpt:
-      'How an NFT collection can declare its royalty and then hand enforcement to a swappable policy contract that travels with the token — instead of trusting each marketplace to pay.',
+      'The collection declares its royalty rate on-chain and hands enforcement to a separate contract the creator can replace.',
     tags: ['solidity', 'foundry', 'erc721', 'royalties', 'seadrop', 'nft'],
     seo: {
-      metaTitle: 'Royalties that survive the secondary market: ERC721-AC',
+      metaTitle: 'How the GKOI collection enforces royalties',
       metaDescription:
-        'How the GKOI collection exposes the Creator Token interface and calls an external, swappable ITransferValidator721 in _beforeTokenTransfers, with ERC-2981 rates and soulbound-by-default transfers.',
+        'The GKOI collection calls an external, swappable transfer validator before every transfer, declares its rate with ERC-2981, and starts with transfers paused.',
     },
-    body: `Marketplace-honoured royalties are a promise, not a mechanism — and promises break
-the moment a venue decides to compete on fees. The GKOI collection
-(\`gkoi-erc721AC\`) takes a more honest position: it declares its royalty *rate*
-on-chain and hands *enforcement* to a policy contract that travels with the token
-and that the creator can swap out.
+    body: `Marketplaces can choose whether to pay NFT royalties, and some stop when
+they compete on fees. The GKOI collection (\`gkoi-erc721AC\`) declares its
+royalty rate on-chain and hands enforcement to a separate contract that the
+creator can replace.
 
-## Rate versus enforcement — two things people smudge together
+## Rate and enforcement are separate
 
-- **The rate** is a standard ERC-2981 declaration: given a sale price, the contract
-  reports the royalty owed, and setting it rejects a zero receiver or a rate above
-  100%. Marketplaces read this and *may* honour it.
-- **The enforcement** — did a transfer actually route through a sale that paid the
-  royalty? — is a separate question, answered by an external, owner-configurable
-  transfer validator.
+- **The rate** is a standard ERC-2981 declaration. Given a sale price, the
+  contract reports the royalty owed. Setting it rejects a zero receiver or a
+  rate above 100%. Marketplaces read this and may honour it.
+- **Enforcement** is a different question: did this transfer go through a sale
+  that paid the royalty? An external transfer validator, set by the owner,
+  answers that.
 
-## The enforcement seam
+## The hook
 
-On every ordinary transfer, the token calls out to whatever validator the owner has
-pointed it at:
+On every ordinary transfer, the token calls the validator the owner has set:
 
 \`\`\`solidity
 function _beforeTokenTransfers(address from, address to, uint256 startTokenId, uint256) internal virtual override {
@@ -334,66 +324,65 @@ function _beforeTokenTransfers(address from, address to, uint256 startTokenId, u
 }
 \`\`\`
 
-The validator is owner-set and swappable, and the null address means no validator
-and no enforcement. That's the whole design: the token stays standard, but every
-secondary-market transfer is gated by a policy the creator *chooses* and can
-replace. The honest framing is "policy lives in a hook that *can* enforce, and it
-travels with the token," not "royalties are guaranteed on-chain." A test with a
-validator built to always revert proves the hook really does call out.
+The owner can change the validator. A zero address means no validator and no
+enforcement. The token stays standard, and every secondary transfer passes
+through a policy the creator picks.
 
-## Extra durability levers
+This does not guarantee royalties on-chain. It gives the creator a hook that can
+enforce them. A test with a validator that always reverts proves the token
+really makes the call.
 
-Transfers and approvals are **paused (soulbound) by default** and stay that way
-until the owner flips a switch. Conduit pre-approval keeps the mint→list step
-approval-free without weakening the validator gate — but the conduit's own docs
-warn, and I'll quote rather than bury it, that *"a malicious or negligent owner can
-add a channel that allows for any approved ERC20/721/1155 tokens to be taken
-immediately."* A conduit is a one-approval, controller-gated router; that
-convenience is also its trust caveat.
+## Other controls
 
-## Three ways onto the allowlist
+Transfers and approvals are paused by default and stay paused until the owner
+turns them on.
 
-Eligibility isn't one mechanism. SeaDrop verifies an on-chain Merkle proof whose
-leaf carries per-minter parameters; a separate presale path uses a role-signed claim
-that's single-use with its deadline capped five minutes out; and both differ again
-from the whitelist *service's* plain-address tree. Three "is this address allowed"
-mechanisms, each picked for its context.
+Conduit pre-approval lets a holder list right after minting without a separate
+approval. The conduit's own docs include a warning: "a malicious or negligent
+owner can add a channel that allows for any approved ERC20/721/1155 tokens to be
+taken immediately."
 
-## Deploy paths: two tools, chosen deliberately
+## Three ways to be eligible
 
-Standalone collections deploy from packaged raw bytecode to a deterministic,
-pre-computable address. The cloneable SeaDrop line takes the other road — a cheap
-minimal-proxy clone of one pre-deployed implementation, then an initialize call. A
-full independent deployment when you want one; a cheap clone when you want many off
-one implementation — the same instinct as delegating royalty enforcement to a
-swappable validator rather than baking one policy in forever.`,
+- SeaDrop checks an on-chain Merkle proof whose leaf includes per-minter
+  parameters.
+- A separate presale path uses a claim signed by a role. It is single-use and
+  expires within five minutes.
+- The whitelist service uses a plain-address Merkle tree.
+
+## Two ways to deploy
+
+Standalone collections deploy from packaged bytecode to an address that can be
+computed in advance. The cloneable SeaDrop line deploys a cheap minimal-proxy
+clone of one existing implementation, then calls initialize. The first gives a
+fully independent contract. The second is cheaper when there are many
+collections.`,
   },
 
-  // ─────────────────── Settleo Escrow (client → draft) ───────────────────
+  // ─────────────────── Settleo Escrow (client, draft) ───────────────────
   {
-    title: 'A 2-of-3 non-custodial escrow (the platform is not enough)',
+    title: 'A 2-of-3 escrow where the platform has no vote',
     slug: 'settleo-2-of-3-escrow',
     status: 'draft',
     projectSlug: 'settleo-escrow',
     excerpt:
-      "Settleo's escrow can only release money when two of the three parties agree — the platform that runs it gets no vote at all.",
+      "Settleo's escrow releases money only when two of the three parties agree. The platform that runs it cannot vote.",
     tags: ['solidity', 'foundry', 'escrow', 'web3', 'non-custodial'],
     seo: {
-      metaTitle: 'A 2-of-3 non-custodial escrow (the platform is not enough)',
+      metaTitle: 'A 2-of-3 escrow where the platform has no vote',
       metaDescription:
-        "How Settleo's SettleoEscrow moves funds only on on-chain 2-of-3 approval voting by msg.sender or a permissionless auto-refund, with CEI/reentrancy guards and a fuzz-proven solvency invariant.",
+        "How Settleo's escrow contract moves funds only on a 2-of-3 on-chain vote or a time-locked refund anyone can trigger, and how the off-chain service retries safely.",
     },
-    body: `The strongest thing you can say about an escrow is what it *cannot* do. Settleo's
-\`SettleoEscrow\` cannot be moved by any single party — not the buyer, not the
-seller, and pointedly not the platform that operates it. The contract's own
-docstring puts it bluntly: **"2-of-3, never 1."**
+    body: `Settleo's \`SettleoEscrow\` contract cannot be moved by any single party: not
+the buyer, not the seller, and not the platform that operates it. The contract's
+own comment says "2-of-3, never 1."
 
-## It's a vote, not a signature scheme
+## It is a vote
 
-The mechanism is often mis-described as a multisig. It isn't. Each of three named
-addresses — \`buyer\`, \`seller\`, \`arbiter\` — calls \`approve\` itself, and the
-contract records that caller's vote. When two distinct parties vote for the same
-outcome, the same call settles:
+People often call this a multisig. It is not. Each of three addresses
+(\`buyer\`, \`seller\`, \`arbiter\`) calls \`approve\` itself, and the contract
+records that caller's vote. When two different parties vote for the same
+outcome, that call settles the escrow:
 
 \`\`\`solidity
 function approve(bytes32 tradeId, Outcome outcome) external nonReentrant {
@@ -406,41 +395,42 @@ function approve(bytes32 tradeId, Outcome outcome) external nonReentrant {
 }
 \`\`\`
 
-The tally counts exactly three slots, so one signer voting repeatedly can never
-reach the threshold alone, and \`AlreadyVoted\` stops a signer padding the count. The
-three parties must be distinct addresses, checked when the escrow opens — because if
-two roles collapsed to one address, a single key could reach "2-of-3" by itself.
-The operator may *open* an escrow and trigger a refund, but it holds **no vote** —
-pinned by a test. The platform is structurally incapable of deciding an outcome.
+The tally counts three slots, so one party voting again and again never reaches
+two. The three parties must be different addresses, checked when the escrow
+opens. Otherwise one key holding two roles could reach 2-of-3 alone.
 
-## Two ways for funds to move — and only two
+The operator can open an escrow and trigger a refund. It has no vote, and a test
+checks that.
 
-Money leaves by exactly one of two paths: a 2-of-3 approval, or a **permissionless,
-time-locked auto-refund** to the seller after the deadline. Because the refund is
-permissionless, an absent or malicious operator can never strand funds — anyone can
-trigger it once the clock runs out. But only a *funded* escrow auto-refunds:
-raising a dispute freezes the clock, and a disputed escrow can only be resolved by
-a 2-of-3 vote. That tension is deliberate — the auto-refund is a backstop for the
-honest-but-idle case, and disputing explicitly opts out of it in favour of
-arbitration.
+## Two ways out
 
-## Safety scaffolding
+Money leaves in one of two ways:
 
-The payout follows checks-effects-interactions with a reentrancy guard: the escrow
-is finalized and its locked amount decremented *before* any money moves, and a
-failed transfer reverts the whole settlement. Stray ETH is rejected, and \`pause\`
-gates only new intake, so locked funds can always exit. Fuzz and invariant tests
-prove the solvency property — for every asset, the contract's balance is always at
-least what it owes. There are no off-chain signatures to recover, so signature
-malleability simply doesn't apply, and replay is handled by the state machine
-refusing to re-enter terminal states.
+- Two of the three parties approve.
+- The deadline passes and anyone triggers a refund to the seller.
 
-## Off-chain: choosing the votes, idempotently
+Because anyone can trigger the refund, a missing or malicious operator cannot
+trap funds.
 
-The contract enforces the threshold; the orchestrator decides *which* two approvals
-to drive and submits them without ever double-voting. It signs its own transactions
-and is **idempotent under retry by reading the chain first** — skipping a vote
-that's already recorded and stopping if a prior vote already settled the trade:
+Only a funded escrow refunds automatically. Raising a dispute stops the clock,
+and a disputed escrow can only end with a 2-of-3 vote. The refund covers the
+case where nobody acts. A dispute means the parties want a ruling.
+
+## Safety
+
+The payout updates state first: the escrow is marked finished and the locked
+amount is reduced before any money moves. A failed transfer reverts the whole
+settlement. There is a reentrancy guard. ETH sent directly to the contract is
+rejected. \`pause\` only blocks new deposits, so locked funds can always leave.
+
+Fuzz and invariant tests check that, for every asset, the contract's balance is
+at least what it owes.
+
+## The off-chain service
+
+The contract enforces the threshold. The orchestrator decides which two
+approvals to submit. Before each one it reads the chain. It skips a vote that is
+already recorded and stops if the trade is already settled:
 
 \`\`\`ts
 for (const role of roles) {
@@ -451,71 +441,70 @@ for (const role of roles) {
 }
 \`\`\`
 
-So an at-least-once redelivery never resubmits a vote — it reads the chain, sees the
-vote is already there, and moves on. The dispute service applies the *same* 2-of-3
-rule and is IDOR-hardened: a voter's role is *derived* from the gateway-asserted
-actor, never claimed, so one operator can't cast a "buyer" vote and then an
-"arbiter" vote to self-resolve.
+A redelivered message therefore never submits a vote twice.
 
-## The platform is not enough
+The dispute service uses the same 2-of-3 rule. A voter's role comes from the
+identity the gateway verified, not from the request. One operator cannot vote as
+"buyer" and then as "arbiter".
 
-The escrow secures the on-chain leg; final settlement is *mirrored* into Settleo's
-off-chain double-entry ledger as one all-or-nothing linked batch, with
-deterministic ids so every command is idempotent under retry. One honest caveat
-worth stating plainly: the contract is currently **unaudited**, with mainnet gated
-behind a clean external audit, and the multi-party signer that would hold real
-party keys in production is an external component not yet built.`,
+## Limits
+
+Final settlement is also recorded in Settleo's off-chain ledger as one linked
+batch, with deterministic IDs so retries are safe.
+
+The contract has not been audited. Mainnet waits on a clean external audit. The
+signer that will hold real party keys in production is not built yet.`,
   },
 
-  // ─────────────────── NFTMixer (.NET) — neutral → published ───────────────────
+  // ─────────────────── NFTMixer (.NET), published ───────────────────
   {
-    title: 'The Blazor app that came first (and why we left it)',
+    title: 'The Blazor app that came first, and why I replaced it',
     slug: 'nftmixer-net-blazor-predecessor',
     status: 'published',
     publishedAt: '2026-07-08T09:00:00.000Z',
     projectSlug: 'nftmixer-net',
     excerpt:
-      'A look back at the original .NET Blazor version of NFTMixer — a real, feature-rich app whose four honest flaws are exactly why it was rebuilt from scratch.',
+      'A look back at the original .NET version of NFTMixer: a working app with four flaws that led to a full rewrite.',
     tags: ['dotnet', 'blazor', 'csharp', 'retrospective'],
     seo: {
-      metaTitle: 'The Blazor app that came first (and why we left it)',
+      metaTitle: 'The Blazor app that came first, and why I replaced it',
       metaDescription:
-        'A retrospective on NFTMixer (.NET) — the C#/.NET 6 Blazor Server generative-NFT builder that defined the product, and the defects (spoofable auth, an open DB dump, a committed key, non-expiring sessions) that motivated the Go rewrite.',
+        'A retrospective on NFTMixer (.NET): the C#/.NET 6 Blazor Server app that defined the product, and the flaws (fake login, an open database dump, a committed key, sessions that never expire) that led to the Go rewrite.',
     },
-    body: `Before the Go app there was a Blazor one, and it worked. It shipped features, had a
-real generation engine, masters, rarity tiers, and years of database migrations
-behind it. It was mature, not a toy. This is the honest retrospective — what it did
-well, what it couldn't keep, and why the second forced a rewrite rather than a patch.
+    body: `Before the Go app there was a Blazor one, and it worked. It had a real
+generation engine, masters, rarity tiers, and years of database migrations. This
+post covers what it did well, what was wrong with it, and why it was rewritten
+instead of patched.
 
-## The thing it did well was also the thing that trapped it
+## Its strength was also the problem
 
-NFTMixer (.NET) is a C#/.NET 6 **Blazor Server** app: the whole UI renders on the
-server and is pushed to the browser over a live socket. That model is productive — a
-long generation run could stream progress "for free." But it has **no Go
-equivalent**, so the moment the decision was "own the stack in Go," the entire
-interactive surface had to be rebuilt in TypeScript. That's the honest reason the
-migration ended up ~70% frontend. Storage sealed it: the app wrote output to **local
-disk**, on a volume the design notes say "must never be lost" — the opposite of a
-container you can kill and reschedule.
+NFTMixer (.NET) is a C#/.NET 6 Blazor Server app. The whole UI renders on the
+server and is pushed to the browser over a live socket. That is productive. A
+long generation run could stream its progress with almost no extra code.
 
-## The four foundations we couldn't keep
+But Go has nothing like Blazor Server. Once the decision was to own the stack in
+Go, the whole interface had to be rebuilt in TypeScript. That is why the
+migration was about 70% frontend.
 
-The features were fine; the foundations were not — and each maps to a Go-side fix.
+Storage was the other problem. The app wrote its output to local disk, on a
+volume the design notes say "must never be lost". You cannot stop and
+reschedule a container like that.
 
-**1. Authentication that doesn't authenticate.** The browser reported the connected
-wallet and the server simply believed it — no signature challenge anywhere, so
-anyone could log in as any address, including an admin's. *(Go fix: real SIWE.)*
+## Four things that could not be kept
 
-**2. An unauthenticated database dump.** An export endpoint shelled out to
-\`pg_dump\` and returned the whole dump with **no authorization** on it. *(Go fix:
-not ported at all.)*
+**1. Login that checks nothing.** The browser reported the connected wallet and
+the server believed it. There was no signature challenge, so anyone could log in
+as any address, including an admin. *Go fix: real Sign-In with Ethereum.*
+
+**2. An open database dump.** An export endpoint ran \`pg_dump\` and returned the
+whole dump with no authorization. *Go fix: not ported.*
 
 **3. Ownership read from the URL.** A download endpoint built the output path
-straight from the \`userId\` in the URL, so any caller could download any user's
-output. *(Go fix: ownership is folded into the database query.)*
+from the \`userId\` in the URL, so anyone could download anyone's output. *Go
+fix: ownership is part of the database query.*
 
-**4. Sessions that never expire.** Tokens lived in a process-local map whose sweep
-method was empty, so it only ever grew:
+**4. Sessions that never expire.** Tokens lived in an in-memory map. The cleanup
+method was empty, so the map only grew:
 
 \`\`\`csharp
 public static void RegisterToken(string token, Web3User user) {
@@ -527,133 +516,139 @@ static void Cleanse() {
 }
 \`\`\`
 
-*(Go fix: every session carries a hard expiry a database TTL index enforces.)*
-There was also a committed live Pinata API key in source — treated as burned and
-never carried forward.
+*Go fix: every session has an expiry enforced by a database TTL index.*
 
-## The tell: two "generate" buttons
+There was also a live Pinata API key committed in the source. It is treated as
+compromised and was not carried over.
 
-The clearest symptom: the app shipped a **"Process Paths"** button and a **"Process
-Paths (Accurate)"** button that produced *different collections*. The "accurate" one
-could hang when the graph couldn't yield enough distinct combinations, and it left
-gaps in the numbering. Two divergent notions of
-"generate," one of which could lock up, isn't a bug you patch; it's a design you
-replace. The Go engine folds both into one generator with a bounded retry that
-fails with an actionable error instead of spinning.
+## Two "generate" buttons
 
-## Why it still earns its place
+The app had a "Process Paths" button and a "Process Paths (Accurate)" button.
+They produced different collections. The "accurate" one could hang when the
+graph could not produce enough distinct combinations, and it left gaps in the
+numbering.
 
-None of this is a dunk on the app; it reached a feature set the rewrite spent seven
-slices catching up to. The reason to keep it visible is that the interesting
-engineering is the **delta**: a working, mature product whose statefulness, spoofable
-auth, open dump endpoint and leaked key couldn't survive "we have to own and trust
-this in production." The Blazor app is the honest baseline that makes the Go rewrite
-legible.`,
+That is a design problem, not a bug to patch. The Go engine has one generator
+that retries a limited number of times and then fails with a useful error.
+
+## Why it is still listed
+
+The app reached a feature set the rewrite took seven stages to match. I keep it
+visible because it shows the starting point: a working product with local state,
+fake login, an open dump endpoint and a leaked key.`,
   },
 
-  // ─────────────────── GKOI Apps (client → draft) ───────────────────
+  // ─────────────────── GKOI Apps (client, draft) ───────────────────
   {
-    title: 'Turning chain operations into an admin a human can drive',
+    title: 'An admin where blockchain tasks are buttons',
     slug: 'gkoi-admin-chain-ops-ui',
     status: 'draft',
     projectSlug: 'gkoi-apps',
     excerpt:
-      'How the GKOI admin lets an operator run blockchain tasks with plain labeled buttons, instead of asking them to sign raw transactions.',
+      'The GKOI admin lets an operator run blockchain tasks with labeled buttons instead of signing raw transactions.',
     tags: ['nextjs', 'react', 'web3', 'wagmi', 'admin'],
     seo: {
-      metaTitle: 'Turning chain operations into an admin a human can drive',
+      metaTitle: 'An admin where blockchain tasks are buttons',
       metaDescription:
-        'How the GKOI admin turns on-chain operations into backend-mediated REST calls with a toast lifecycle, reads contract state via wagmi useReadContracts, and keeps authority server-side behind cookie auth.',
+        'How the GKOI admin sends on-chain operations through an authenticated backend, shows contract state as read-only values, and keeps authorization on the server.',
     },
-    body: `Three Next.js apps sit in front of the GKOI platform: an admin dashboard, the
-public mint site, and a gallery. They hold **no source of truth** — the server and
-the contracts are authoritative, and the frontends are projections that fetch typed
-data and submit back. This post is about the admin's central design decision: how
-it makes blockchain operations legible to a human.
+    body: `Three Next.js apps sit in front of the GKOI platform: an admin dashboard,
+the public mint site, and a gallery. None of them is a source of truth. The
+server and the contracts are. The frontends fetch typed data and submit actions.
 
-## Make chain ops legible by *not* signing raw transactions
+This post is about one decision in the admin: how it makes blockchain
+operations easy for a person to run.
 
-For almost every privileged task, the operator does **not** sign a wallet
-transaction. Instead the action is a labeled button that POSTs to a backend the
-operator is already logged into, and the chain and indexing work happens
-server-side, surfaced as a live loading→result toast that shows the server's own
-message (guarded by a login check so nothing fires while signed out). Adding,
-deleting and re-indexing a collection all share that shape — the operator clicks a
-clearly-named action, and nobody reasons about raw transaction data to index an NFT
-collection.
+## No raw transactions
 
-## On-chain state is read-only UI
+For almost every admin task, the operator does not sign a wallet transaction.
+The action is a labeled button that sends a POST to a backend the operator is
+already logged into. The chain and indexing work happens on the server. A toast
+shows loading, then the server's own message. Nothing is sent while signed out.
 
-Contract *state*, meanwhile, is surfaced as plain values. The admin reads things
-like the owner, the current sale stage, and prices straight off the presale
-contract and maps them to human names and formatted prices — no transaction
-required just to *look*. Reads are allowed to fail individually, so one unreadable
-value degrades a single field rather than blanking the whole panel.
+Adding, deleting and re-indexing a collection all work this way.
 
-## The single genuine chain write
+## Contract state is read-only
 
-There is exactly **one** real direct chain write in the whole admin — a token
-redeem/claim, submitted through the operator's own connected wallet (never a
-server-held key). It's the deliberate exception that proves the rule.
+The admin reads values like the owner, the current sale stage and prices
+directly from the presale contract. It shows them with readable names and
+formatted prices. No transaction is needed to look.
 
-## Why this shape
+Each read can fail by itself. One unreadable value affects one field, not the
+whole panel.
 
-Auth is cookie-based, so the session never sits in JS-readable storage; the server
-re-authorizes every mutation and decides the admin role — the frontend never decides
-authorization itself. Keeping the frontend thin concentrates the mint-critical logic
-where it can be re-authorized and audited: server-side. That's the same reason the
-public mint site currently leaves its on-chain buy submit **commented out behind a
-"SOLD OUT" state** rather
-than shipping a half-live write path — the authoritative decision about whether the
-mint is open lives on the server and in the contract, and the UI is honest about
-only projecting it.`,
+## The one direct chain write
+
+There is one real chain write in the admin: a token redeem/claim. It is sent
+through the operator's own connected wallet, never a key held by the server.
+
+## Why it is built this way
+
+Login uses cookies, so the session is never in storage that JavaScript can read.
+The server re-authorizes every change and decides who is an admin. The frontend
+never makes that decision.
+
+Keeping the frontend thin puts the mint logic on the server, where it can be
+checked and audited. For the same reason, the public mint site currently has its
+on-chain buy code commented out behind a "SOLD OUT" state. Whether the mint is
+open is decided by the server and the contract, and the UI only shows it.`,
   },
 
-  // ─────────────────── Sentova (security internals → draft) ───────────────────
+  // ─────────────────── Sentova (security internals, draft) ───────────────────
   {
-    title: 'A signed directive path for an endpoint agent',
+    title: 'How Sentova verifies an order before acting',
     slug: 'sentova-signed-directive-enforcement',
     status: 'draft',
     projectSlug: 'sentova',
     excerpt:
-      "Sentova's agent can kill and quarantine processes, so every command it's told to run is cryptographically checked first — signature before anything else, and only once.",
+      "Sentova's agent can kill processes and quarantine files. Every order it receives is verified first, signature before anything else, and runs at most once.",
     tags: ['go', 'security', 'windows', 'wfp', 'edr'],
     seo: {
-      metaTitle: 'A signed directive path for an endpoint agent — Sentova',
+      metaTitle: 'How Sentova verifies an order before acting',
       metaDescription:
-        'How Sentova verifies enforcement directives (signature before expiry, six-step order) over an authenticated named pipe, drives kill/quarantine/network-filter through one enforcer, and gates the live privileged primitives on elevation.',
+        'How Sentova verifies enforcement orders over an authenticated named pipe (signature before expiry), runs them through one enforcer with a replay guard, and what was and was not tested.',
     },
-    body: `An agent that can terminate processes and filter network traffic is a loaded
-weapon pointed at the machine it protects. Sentova treats the *directive path* —
-how an enforcement decision reaches the privileged code that acts on it — as the
-most safety-critical thing in the product, and hardens it end to end.
+    body: `An agent that can kill processes and filter network traffic is dangerous if
+the wrong party controls it. In Sentova, the path from an enforcement decision
+to the privileged code that acts on it gets the most protection.
 
-## Privilege separation first
+## Two processes
 
-The desktop agent is two processes. The UI holds **no privilege** and is only a
-client. A Windows service runs as SYSTEM, exposes **no network listener**, and is
-the only thing that can kill or quarantine. They talk over a local named pipe, and
-the privileged side keeps a deliberately tiny set of dependencies. A request has to
-survive several fail-closed gates before anything happens.
+The desktop agent is two processes. The UI has no privileges and is only a
+client. A Windows service runs as SYSTEM, has no network listener, and is the
+only thing that can kill or quarantine. They talk over a local named pipe, and
+the privileged side has very few dependencies.
 
-## Authorize: who's on the other end of the pipe
+A request passes several checks before anything happens. If any check fails, the
+request is refused.
 
-The pipe is authenticated by the caller's Windows token, resolved **once when the
-connection is accepted** rather than by a per-request PID lookup (which is open to a
-PID-reuse race). The connecting peer must be the enrolling user, and mutating
-operations additionally require at least medium integrity, so a low-integrity or
-sandboxed caller is refused — and a failure to read either fact fails closed. A
-relayed directive gets a third check: the envelope must re-verify against the pinned
-server key, so an authenticated channel doesn't make the agent trust a relayed
-directive's *contents* — it re-proves them.
+## Who is on the other end of the pipe
 
-## Verify: signature before every other field
+The pipe identifies the caller by its Windows token. The token is read once,
+when the connection is accepted. Looking up the process ID on each request would
+be open to a PID-reuse race.
 
-Verification runs a fixed order: bind the device id, check the algorithm, resolve
-the pinned key, recompute the signed core and **verify the signature** — and only
-*then* check expiry and the type/platform allowlist. The order is the whole point.
-Expiry is checked *after* the signature precisely so a forged \`expiresAt\` is never
-consulted before the signature is proven:
+The caller must be the user who enrolled the device. Operations that change
+things also need at least medium integrity, so a sandboxed or low-integrity
+caller is refused. If either fact cannot be read, the request is refused.
+
+A relayed order gets a third check. Its envelope must verify against the pinned
+server key. An authenticated pipe does not make the agent trust the contents of
+an order.
+
+## Signature before every other field
+
+Verification runs in a fixed order:
+
+1. Check the device ID.
+2. Check the algorithm.
+3. Find the pinned key.
+4. Rebuild the signed content and verify the signature.
+5. Check the expiry.
+6. Check the type and platform against the allow-list.
+
+Expiry comes after the signature so a forged \`expiresAt\` is never read before
+the signature is proven:
 
 \`\`\`go
 core := dsig.DirectiveSignedCore(env.ID, env.DeviceID, env.Type, paramsHash,
@@ -665,61 +660,68 @@ if err := dsig.VerifyB64(key, []byte(core), env.Sig.Value); err != nil {
 if expires < nowUnix { return Verified{}, directiveRejectedf("directive expired") }
 \`\`\`
 
-Mutating any field breaks the signature and is caught here; the only way to make
-the agent act is to present a genuinely server-signed envelope.
+Changing any field breaks the signature. The only way to make the agent act is
+an envelope the server really signed.
 
-## Enforce: one enforcer, at most once
+## One enforcer, at most once
 
-A single shared enforcer is the only place a verified directive is driven through the
-kill / quarantine / network-filter ports, shared across every path so dedup can't be
-bypassed by choosing a different route. Its at-most-once property comes from a replay
-guard keyed on **both** the directive id and its nonce, so a captured directive can't
-be re-fired by mutating one field. Destructive actions are held for in-app
-confirmation, and on a non-elevated run the missing privileged ports yield an honest
-\`"degraded"\` ack rather than a fake success. Separately, a **local-first** loop acts
-on the device's own detections with no server round trip — on a critical ransomware
-trip it kills the attributed process and quarantines the touched file.
+One shared enforcer is the only code that runs a verified order through the
+kill, quarantine and network-filter functions. Every path uses it, so there is
+no route around its duplicate check.
 
-## Honesty as a security posture
+The replay guard is keyed on both the order ID and its nonce. A captured order
+cannot be run again by changing one of them.
 
-The live system-mutating primitives — network filtering, telemetry, and the actual
-process kill — are elevation-gated and were **not executed on this build**, because
-the build machine was non-elevated. What *was* exercised: the authenticated
-named-pipe round-trip including an integrity-gated mutating op, and the
-encrypted-seal round-trip. The enforcement logic is unit-tested against **fake
-ports**, and every "what Sentova did" string reflects what actually happened — a
-banned-claims check over shipped strings forbids a canned success sentence. Stating
-that split plainly — rather than claiming a kill primitive is "proven" — is part of
-the posture.`,
+Destructive actions wait for confirmation in the app. On a non-elevated run, the
+missing privileged functions return a \`"degraded"\` result instead of a fake
+success.
+
+Separately, a local loop acts on the device's own detections without contacting
+the server. On a critical ransomware trigger it kills the responsible process
+and quarantines the touched file.
+
+## What was tested
+
+The real system-changing operations (network filtering, telemetry, the process
+kill) need elevation. They were not run on this build because the build machine
+was not elevated.
+
+What did run: the authenticated named-pipe round trip, including an
+integrity-gated operation, and the encrypted-seal round trip. The enforcement
+logic is unit-tested against fake ports.
+
+Every "what Sentova did" string reports what happened. A check over the shipped
+strings bans a fixed success sentence.`,
   },
 
-  // ─────────────────── Sentova MTD (security internals → draft) ───────────────────
+  // ─────────────────── Sentova MTD (security internals, draft) ───────────────────
   {
-    title: 'STIX 2.1 IOC matching as an index seek, not a pattern parse',
+    title: 'Matching spyware indicators with an index lookup',
     slug: 'sentova-mtd-stix-index-seek',
     status: 'draft',
     projectSlug: 'sentova-mtd',
     excerpt:
-      "Checking a phone's forensic data against known spyware fingerprints has to be fast, so Sentova MTD reshapes each indicator so a match becomes a simple index lookup.",
+      "Checking a phone's diagnostic data against known spyware indicators has to be fast. Sentova MTD reshapes each indicator when it is loaded so a match is an index lookup.",
     tags: ['go', 'stix', 'mtd', 'forensics', 'mongodb'],
     seo: {
-      metaTitle: 'STIX 2.1 IOC matching as an index seek — Sentova MTD',
+      metaTitle: 'Matching spyware indicators with an index lookup — Sentova MTD',
       metaDescription:
-        'How Sentova MTD denormalizes STIX 2.1 indicators into a multikey-indexed observable array so the artifact-match hot path is an index seek, with tenant∪platform scoping, s2s identity, and field encryption.',
+        'How Sentova MTD turns STIX 2.1 indicators into an indexed list of values at ingest, matches in two steps, and keeps tenant data isolated and encrypted.',
     },
-    body: `Sentova MTD analyses iOS and Android forensic artifacts against known
-mercenary-spyware indicators. Do that naively and every scan re-parses the STIX
-threat-intelligence format (a standard way to describe attack indicators) per
-indicator. The whole design moves that work from scan time to write time — this post
-is about that move and its traps.
+    body: `Sentova MTD checks iOS and Android diagnostic data against known
+mercenary-spyware indicators. The indicators arrive in STIX, a standard format
+for describing attacks. Parsing STIX on every scan would be slow, so the design
+does the parsing when the feed is loaded.
 
-## A STIX pattern is a grammar; a match should be a key lookup
+## Parse once, then look up
 
-STIX 2.1 indicators carry patterns like \`[domain-name:value = '…']\`, and parsing
-that at match time scales with the feed. Instead, \`sentova-mtd\` lifts every concrete
-comparison out of the pattern **once at ingest** into a plain array of \`{kind, value}\`
-pairs, normalized on the way in. The raw pattern is kept for provenance but isn't what
-you query; the hot path is a multikey index over that array:
+A STIX 2.1 indicator carries a pattern like \`[domain-name:value = '…']\`.
+Parsing patterns at match time gets slower as the feed grows.
+
+\`sentova-mtd\` pulls every concrete comparison out of each pattern once, at
+ingest, into an array of \`{kind, value}\` pairs. Values are normalized on the
+way in. The raw pattern is kept for reference, but queries use an index over the
+array:
 
 \`\`\`go
 // value leads (high-cardinality selector); kind narrows collisions.
@@ -729,95 +731,106 @@ you query; the hot path is a multikey index over that array:
 }},
 \`\`\`
 
-Value leads because it's the high-cardinality selector — a hash or a domain prunes
-the candidate set hard, then \`kind\` narrows what's left. A STIX field is deliberately
-left unmapped wherever the artifact side can't supply a comparable value — mapping it
-anyway could let a real infection read as clean.
+Value comes first because it narrows the candidates the most. A hash or a domain
+matches very few records. \`kind\` then narrows what is left.
 
-## Two-phase match, and why the obvious query is wrong
+A STIX field is left unmapped when the phone data has no comparable value.
+Mapping it anyway could make a real infection look clean.
 
-Matching is a database pre-filter on **value alone** (scoped to the caller's tenant
-plus the shared platform set), then an in-memory confirm of the exact \`(value, kind)\`
-pair. The tempting shortcut — matching value and kind together in one query — is
-avoided, because on a multikey index it can match the value in one element and the
-kind in a *different* one, a silent false positive — telling a journalist they're
-compromised when they aren't. One more guard: normalization must be
-byte-identical on both sides, or the match quietly misses — so both run the same
-normalize pass.
+## Two steps, and why one query is wrong
 
-## The index seek is structural, not asserted
+Matching is two steps. A database query filters on value only, limited to the
+caller's tenant plus the shared platform set. Then code confirms the exact
+\`(value, kind)\` pair in memory.
 
-Because the array is multikey-indexed, the pre-filter *plans* as an index seek instead
-of the collection scan a pattern parse would force — a **structural** guarantee. But
-honestly, it comes from the index being there, not from a test asserting the plan: the
-data-model contract documents the target, but there's no mechanical plan-checking gate
-in the repo.
+Matching value and kind in one query looks simpler. On this kind of index it can
+match the value in one array element and the kind in a different one. That is a
+false positive, and it could tell a journalist they are compromised when they
+are not.
 
-## Snapshots that flip atomically
+Normalization must also be identical on both sides or a match is missed, so both
+sides run the same function.
 
-Feeds carry a version number. An ingest writes at the next version and flips the
-pointer in one update, so a half-written feed is never matched, and that version
-travels into every verdict so a result is reproducible against the exact intel that
-produced it. The verdict is pure and deterministic: no matches on a healthy parse is
-\`CLEAN\`;
-no matches on a *degraded* parse is \`INCONCLUSIVE\` (a real state, never downgraded to
-clean); any match is \`COMPROMISED\`, with severity from the strongest matched
-indicator.
+## The lookup is not tested directly
 
-## Isolation and erasure as construction rules
+Because the array is indexed, the first query uses an index lookup instead of
+scanning the collection. That comes from the index existing. There is no test in
+the repo that checks the query plan.
 
-Because the subjects may be under state-level threat, the storage model is built for
-it: every document carries an account id, and match scope is the union of the caller's
-account and the shared platform account — never another tenant's data. Identity comes
-from the verified service-to-service context, **never** a request body. The fields
-that reveal a person or device are encrypted, and **encrypted fields are never
-indexed** — the list endpoint projects them out, so a poll decrypts nothing. Retention
-is first-class too: per-document expiry indexes plus scoped erasure, the raw artifact
-encrypted inline so a delete leaves no blob to miss. Family *names* (Pegasus,
-Predator, Reign) are safe to talk about; the concrete indicator values behind them
-never appear outside the encrypted store.`,
+## Feed versions
+
+Feeds have a version number. An ingest writes at the next version and switches
+the active pointer in one update, so a half-written feed is never matched. The
+version is stored in every verdict, so a result can be traced to the exact feed
+that produced it.
+
+The verdict logic is simple:
+
+- No matches on a healthy parse: \`CLEAN\`.
+- No matches on a degraded parse: \`INCONCLUSIVE\`. It is never reported as
+  clean.
+- Any match: \`COMPROMISED\`, with severity from the strongest matched indicator.
+
+## Isolation and deletion
+
+The people being protected may be targeted by governments, so the storage is
+designed for that.
+
+- Every document has an account ID. A match looks at the caller's account and
+  the shared platform account, never another tenant's.
+- Identity comes from the verified service-to-service context, never from a
+  request body.
+- Fields that reveal a person or device are encrypted and never indexed. The
+  list endpoint leaves them out, so listing decrypts nothing.
+- Documents expire automatically, and there is a scoped delete. The raw upload
+  is stored encrypted inside the document, so deleting it leaves no separate
+  file behind.
+
+Spyware family names (Pegasus, Predator, Reign) are fine to show. The indicator
+values behind them never leave the encrypted store.`,
   },
 
-  // ─────────────────── Managerenta — neutral → published ───────────────────
+  // ─────────────────── Managerenta, published ───────────────────
   {
-    title: 'The reference architecture I clone across every commerce app',
+    title: 'The backend template I reuse across my commerce apps',
     slug: 'managerenta-reference-architecture',
     status: 'published',
     publishedAt: '2026-07-14T09:00:00.000Z',
     projectSlug: 'managerenta',
     excerpt:
-      'Managerenta is a rental-management app, but its most reused output is the backend template — and the security discipline — that every other app I build inherits.',
+      'Managerenta is a rental management app. Its backend structure is also the template my other apps start from.',
     tags: ['nextjs', 'architecture', 'mongodb', 'redis', 'patterns'],
     seo: {
-      metaTitle: 'The reference architecture I clone across every commerce app',
+      metaTitle: 'The backend template I reuse across my commerce apps',
       metaDescription:
-        'How Managerenta became the Model → Service → Route reference: schema-hook invariants, a CSRF-before-ratelimit wrapper, an AWS-IAM-style engine with a hard tenant floor, and a three-pass security review.',
+        'How Managerenta became my Model, Service, Route template: rules in schema hooks, a route wrapper with CSRF before rate limiting, an IAM-style policy engine with a tenant check, and a three-pass security review.',
     },
-    body: `Managerenta is a property/rental management app. It's also, quietly, the most
-reused thing I've built — because its layering became the template every other
-commerce app inherits. This is a tour of that template and *why* each piece is shaped
-the way it is.
+    body: `Managerenta is a property and rental management app. It is also the thing
+I have reused most, because its backend structure became the template for my
+other commerce apps. This is a tour of that template.
 
-## Why have a template at all
+## Why have a template
 
-Every new product has novel parts — a domain, a lifecycle, a pricing rule — and a
-large sameness underneath: how a request authenticates, becomes a validated call,
-hits the database, gets cached, and comes back as JSON. Re-improvise that each time
-and you debug the novelty and the plumbing together, forever. Managerenta freezes the
-plumbing so a new app's budget goes to its actual problem; Chekka and Mogadget are
-literal descendants.
+Every new product has new parts: its domain, its lifecycle, its pricing rules.
+Underneath, a lot is the same. A request is authenticated, validated, sent to
+the database, cached, and returned as JSON.
 
-## One boundary, three layers
+If I rebuild that each time, I end up debugging the new parts and the plumbing
+together. Managerenta fixes the plumbing once. Chekka and Mogadget both started
+from it.
 
-All server code lives behind a server-only boundary, so the database, storage, and
-secrets can't leak into the client bundle. Above it sit three layers, each with one
-job: the **Model** (schema and data access, invariants in schema hooks), the
-**Service** (business logic and caching), and the **Route** (authorize →
-validate → call service → format the response).
+## Three layers
 
-The rule that makes the layers independently testable is that **model reads never
-throw**. Each database function returns \`null\` or empty on error, so the service
-decides what "nothing" means and the route decides the HTTP:
+All server code is marked server-only, so the database, storage and secrets
+cannot end up in the client bundle. There are three layers:
+
+- **Model**: schema and data access. Rules live in schema hooks.
+- **Service**: business logic and caching.
+- **Route**: check permission, validate, call the service, format the response.
+
+One rule makes the layers easy to test separately: model reads never throw. Each
+database function returns \`null\` or an empty result on error. The service
+decides what "nothing" means, and the route decides the HTTP status:
 
 \`\`\`ts
 const timer = databaseResponseTimeHistogram.startTimer();
@@ -830,128 +843,136 @@ try {
 } catch { timer({ ...,  success: "false" }); return null; }
 \`\`\`
 
-Notice ownership is a *query filter*, not a later check: a handler that forgot to
-scope its read simply selects nothing, because there's no unfiltered read to call by
-mistake. In the route wrapper the order matters too — the cheap CSRF origin check
-runs **before** the rate limiter, so a rejected request never spends a rate-limit
-token.
+Ownership is part of the query filter (\`userId\` above). It is not a separate
+check afterwards. A handler that forgets to limit its read finds nothing.
 
-## Authorization that survives a bad policy
+In the route wrapper, the cheap CSRF origin check runs before the rate limiter.
+A rejected request does not use up a rate-limit token.
 
-Authorization is a real AWS-IAM-style policy engine, not scattered role checks. It
-resolves an *effective owner* — the user's own id, or the org owner's id once they've
-switched into an organization — so org members act through one evaluation path. The
-engine is *pure* (no I/O, no clock read), so it can be exhaustively unit-tested, and
-it follows AWS semantics: default-deny, explicit-Deny-wins. But the property I trust
-multi-tenancy on sits *above* the policy loop: a tenant-isolation floor denies any
-cross-scope org request before a single statement is read, so even a wildcard policy
-can't cross tenants.
+## Permissions
 
-## Receipts, not vibes
+Access control is a policy engine modelled on AWS IAM. It works out an
+"effective owner": the user's own ID, or the organization owner's ID once the
+user has switched into an organization. Organization members and personal users
+go through the same code.
 
-The reason it's a *reference* is that it's proven. **93 Vitest files** run against
-throwaway scratch databases that a global setup drops on teardown; **16 Playwright
-specs** drive auth, 2FA, passkeys, and a full-app path; and a three-pass security
-review catalogues roughly forty findings. The one I quote most is S1: "2FA was never
-enforced on login; the toggle was decorative" — a feature that looked done, wasn't,
-and was caught by writing the audit down. Getting the skeleton right once and
-re-running that discipline on each descendant is the payoff: the next app argues about
-its domain, not about how a request becomes a database write.`,
+The engine has no I/O and reads no clock, so it can be unit-tested fully. It
+follows the AWS rules: deny by default, and an explicit Deny wins.
+
+The tenant check runs before any policy is read. A request that crosses into
+another organization is denied first, so even a wildcard policy cannot cross
+tenants.
+
+## Tests and the security review
+
+- 93 Vitest files run against throwaway databases that are dropped afterwards.
+- 16 Playwright specs cover auth, 2FA, passkeys, and a path through the whole
+  app.
+- A three-pass security review lists about forty findings.
+
+The finding I mention most is S1: "2FA was never enforced on login; the toggle
+was decorative." The feature looked finished and was not. Writing the audit down
+is what caught it.`,
   },
 
-  // ─────────────────── Chekka — neutral → published ───────────────────
+  // ─────────────────── Chekka, published ───────────────────
   {
-    title: 'Building to a written spec instead of a vibe',
+    title: 'Building Chekka from a written spec',
     slug: 'chekka-spec-driven-build',
     status: 'published',
     publishedAt: '2026-07-12T09:00:00.000Z',
     projectSlug: 'chekka',
     excerpt:
-      "Chekka sells trust in a used-car purchase, so it nailed down what \"verified\" means in a written spec before writing a single route.",
+      'Chekka sells trust in a used-car purchase, so I wrote down what "verified" means before writing any routes.',
     tags: ['nextjs', 'spec-driven', 'mongodb', 'product'],
     seo: {
-      metaTitle: 'Building Chekka to a written spec instead of a vibe',
+      metaTitle: 'Building Chekka from a written spec',
       metaDescription:
-        'How Chekka — a professional car-inspection product — was built as a Next.js 16 monolith against a dense ~4,700-word specification that ships its own route-handler and Mongoose conventions.',
+        'How Chekka, a car-inspection product, was built as a Next.js 16 app from a 4,700-word specification that includes its own route and model conventions.',
     },
-    body: `Chekka's pitch — "before you buy, Chekka" — is that an independent professional
-inspects a used car so the buyer doesn't gamble. When the product *is* trust, you
-can't improvise what "verified" means halfway through the build. So Chekka started
-from a written specification.
+    body: `Chekka's pitch is "before you buy, Chekka". An independent professional
+inspects a used car so the buyer is not guessing. The product is trust, so what
+"verified" means could not be decided halfway through the build. Chekka started
+from a written spec.
 
-## A real spec, honestly sized
+## The spec
 
-The spec is about **4,728 words across 596 lines** — twelve numbered core features
-plus a section on tech stack and conventions. It isn't enormous; it's *dense and
-structured*, and its most useful trick is that it ships the **code skeleton** the
-build then follows verbatim, so "spec" and "scaffold" are the same document and the
-build follows a contract instead of rediscovering scope in code review. (One
-correction worth making plainly: an internal brief called this a
-"37k-word" spec — the verified count is 4.7k. Precision is the point of a spec; it
-should extend to describing the spec.) The conventions aren't invented either:
-Chekka is built on the same server-only structure, route skeleton, schema hooks and
-soft-delete as Managerenta, so the surprise budget can go entirely to the domain.
+The spec is 4,728 words across 596 lines. It has twelve numbered core features
+and a section on the tech stack and conventions.
 
-## The domain is a lifecycle
+The most useful part is that it includes the code skeleton. The build follows
+that skeleton exactly, so scope was settled before coding started.
 
-The core entity is an inspection, and its status is a one-directional state machine:
-\`submitted → assigned → (declined) → scheduled → in_progress → report_processing →
-completed\`. Each transition stamps its own timestamp. Pricing is computed
-server-side from an admin-tunable config plus a flat urgent surcharge, never trusted
-from the client.
+The conventions are not new. Chekka uses the same server-only structure, route
+skeleton, schema hooks and soft-delete as Managerenta.
 
-## Report integrity is the product
+## The inspection lifecycle
 
-A report a buyer paid to trust must be immutable once filed, and its numbers must be
-the server's, not the client's. On submit, Chekka recomputes the pass/minor/serious
-counts from the checklist items and refuses to touch a locked report. Locking flips
-the status to completed, stamps the timestamps, publishes an event to the admin live
-feed, and notifies the buyer. Sharing a finished report is a read-only, self-expiring
-link: a random nonce maps to the inspection id under a 7-day expiry, so it grants
-unauthenticated read access to *one* report without the id ever appearing in the URL.
+The main record is an inspection. Its status only moves forward:
+\`submitted → assigned → (declined) → scheduled → in_progress →
+report_processing → completed\`. Each step records its own timestamp.
 
-## Why the spec paid off
+Pricing is calculated on the server from a config the admin can change, plus a
+flat surcharge for urgent jobs. The client's price is never trusted.
 
-Report integrity, photo evidence, and a booking flow that schedules real humans carry
-the product; everything else is plumbing. Because those three were pinned in writing
-before the first route existed, the build could be aggressive about the plumbing and
-careful about the trust. Delivery leaned on **15 Playwright specs** across booking, the
-inspection flow, photo upload, the live feed and share links; the thinner unit story
-(no Vitest here) is itself an honest line in the ledger.`,
+## Reports cannot be changed
+
+A buyer pays to trust the report. It must not change after it is filed, and its
+numbers must come from the server.
+
+When an inspector submits, Chekka recounts the pass / minor / serious items from
+the checklist and refuses to change a locked report. Locking sets the status to
+completed, records the timestamps, publishes an event to the admin live feed,
+and notifies the buyer.
+
+A finished report is shared through a read-only link that expires. A random
+token maps to the inspection ID for seven days. The link opens one report
+without login, and the real ID never appears in the URL.
+
+## What the spec made possible
+
+Three things carry the product: report integrity, photo evidence, and a booking
+flow that schedules real people. Those were written down before the first route
+existed, so I could move fast on everything else.
+
+There are 15 Playwright specs covering booking, the inspection flow, photo
+upload, the live feed and share links. There are no unit tests in this repo.`,
   },
 
-  // ─────────────────── Golden Bite — neutral → published ───────────────────
+  // ─────────────────── Golden Bite, published ───────────────────
   {
-    title: 'Per-operation services and IAM for a small business',
+    title: 'One operation per file, for a small business',
     slug: 'golden-bite-per-operation-iam',
     status: 'published',
     publishedAt: '2026-07-11T09:00:00.000Z',
     projectSlug: 'golden-bite',
     excerpt:
-      'Golden Bite runs a storefront, an ops dashboard, and a staff app on a strict one-operation-one-check discipline — the kind of isolation usually reserved for much bigger systems.',
+      'Golden Bite runs a storefront, an operations dashboard and a staff app. Every operation gets its own file, its own role check and its own audit entry.',
     tags: ['nextjs', 'architecture', 'iam', 'redis', 'observability'],
     seo: {
-      metaTitle: 'Per-operation services and IAM for a small business',
+      metaTitle: 'One operation per file, for a small business',
       metaDescription:
-        'How Golden Bite applies a per-operation service + five-role IAM discipline across a storefront, ops dashboard, and staff app — with an edge that is explicitly "not a security boundary".',
+        'How Golden Bite uses one service file per operation and five roles across a storefront, operations dashboard and staff app, with the role re-checked in every handler.',
     },
-    body: `Golden Bite is a premium treats and catering business in Kubwa, Abuja, served by
-three surfaces in one Next.js app: a customer storefront, an operations dashboard,
-and a staff (kitchen + delivery) app. The interesting decision is that a small
-business runs on an isolation discipline usually reserved for much bigger systems —
-and this app is where the "Golden Bite arch" that later apps clone was born.
+    body: `Golden Bite is a premium treats and catering business in Kubwa, Abuja. One
+Next.js app serves three parts: a customer storefront, an operations dashboard,
+and a staff app for the kitchen and delivery. Its backend structure is stricter
+than a business this size usually gets, and later apps copied it.
 
-## Per-operation services
+## One file per operation
 
-Rather than a few fat service objects, each operation is its own file —
-\`createOrder\`, \`updateOrderStatus\`, \`checkOrderCapacity\`, \`attachDriver\`, and so
-on — and the model layer below is per-operation too, each instrumented for metrics.
-One operation → one service call → one authority check → one audit action.
+There are no large service objects. Each operation is its own file:
+\`createOrder\`, \`updateOrderStatus\`, \`checkOrderCapacity\`, \`attachDriver\`
+and so on. The model layer is split the same way, and each piece reports
+metrics.
 
-## IAM sized for a bakery
+The shape is always: one operation, one service call, one role check, one audit
+entry.
 
-Authority is a five-role union — \`customer | kitchen | delivery | manager | owner\` —
-with role groups defined once. A wrapper gates each route by allowed roles:
+## Five roles
+
+There are five roles: \`customer | kitchen | delivery | manager | owner\`. Role
+groups are defined once. A wrapper limits each route to the roles it allows:
 
 \`\`\`ts
 export function withAuth(handler: TAuthedHandler, ...roles: TRole[]) {
@@ -964,70 +985,77 @@ export function withAuth(handler: TAuthedHandler, ...roles: TRole[]) {
 }
 \`\`\`
 
-The edge proxy does only a cheap cookie-presence redirect and is explicitly **"not a
-security boundary"** — the role is re-checked in every handler, so authority is
-never trusted at the edge. Each write is independently gated and audited, and the
-route wrapper always records timing in a \`finally\`, whether the handler succeeds or
-throws.
+The edge proxy only checks that a cookie exists and redirects. The code
+describes it as "not a security boundary". The role is checked again in every
+handler.
 
-## Honest edges
+The route wrapper records timing in a \`finally\` block, whether the handler
+succeeds or throws.
 
-Two things get stated plainly rather than polished away: there's **no unit-test
-runner** here — the automated coverage is Playwright e2e plus a type-check — and
-\`/api/metrics\` plus the dev \`otp-peek\`/\`reset-token-peek\` routes are
-**unauthenticated** and should be prod-disabled or protected at ingress.
+## Known gaps
 
-## Why bother at this size
+There is no unit-test runner. Automated coverage is Playwright end-to-end tests
+and a type-check.
 
-Because the discipline is nearly free once it's a habit, and it scales *down* as
-gracefully as up. The same instinct — isolate operations, give each the least
-authority it needs, measure them separately — is what shows up, much larger, in the
-platforms. Practising it on a bakery keeps it sharp, and Adverta later cloned this
-exact shape.`,
+\`/api/metrics\` and the dev routes \`otp-peek\` and \`reset-token-peek\` have no
+authentication. They should be disabled in production or protected at the
+ingress.
+
+## Why do this for a small app
+
+Once it is a habit, it costs almost nothing. Each operation is separate, has
+only the access it needs, and is measured separately. I use the same approach on
+the larger platforms, and Adverta later copied this exact structure.`,
   },
 
-  // ─────────────────── Prechop — neutral → published ───────────────────
+  // ─────────────────── Prechop, published ───────────────────
   {
-    title: 'Inventory that expires: modelling cutoff times',
+    title: 'Closing food listings on time',
     slug: 'prechop-cutoff-scheduling',
     status: 'published',
     publishedAt: '2026-07-09T09:00:00.000Z',
     projectSlug: 'prechop',
     excerpt:
-      "Prechop lets students order campus food before it's cooked, so every listing is a window that opens and closes — and closing it on time is the whole engineering problem.",
+      "Prechop lets students order campus food before it is cooked. Every listing opens and closes at set times, and closing it on time is most of the engineering.",
     tags: ['nextjs', 'mongodb', 'paystack', 'bullmq', 'cron', 'marketplace'],
     seo: {
-      metaTitle: 'Inventory that expires: modelling cutoff times in Prechop',
+      metaTitle: 'Closing food listings on time — Prechop',
       metaDescription:
-        'How Prechop enforces listing cutoffs — a per-minute cron sweep in the live Next.js/MongoDB app versus a BullMQ delayed job in the separate Fastify/Prisma service — with Paystack prepay and atomic Redis slot reservations.',
+        'How Prechop enforces listing cutoffs: a per-minute cron job with a Redis lock in the live Next.js/MongoDB app, a delayed BullMQ job in the older Fastify/Prisma service, Paystack prepayment and atomic stock reservations.',
     },
-    body: `Prechop's tagline is "order before they cook," and that preposition is the whole
-product. A vendor posts a **dated listing** with a **cutoff time**; students pre-order
-and prepay; the kitchen cooks to demand it can see. The engineering question is
-deceptively small: *is this listing still orderable?*
+    body: `Prechop's tagline is "order before they cook". A vendor posts a listing for
+a date with a cutoff time. Students order and pay in advance. The kitchen cooks
+what was ordered. The main question the system has to answer is: can this
+listing still be ordered?
 
-## Two backends, told honestly
+## Two backends
 
-The repo carries two implementations of the same domain. The live app is a single
-Next.js app (frontend and API together) on MongoDB, closing listings with a
-per-minute cron sweep and a Redis lock. An earlier twin — a separate Fastify service
-on PostgreSQL with a BullMQ job queue — is the cleanest expression of the data model
-(money as integer kobo), so it's worth reading, but it is *not* the live store.
+The repo has two implementations of the same product. The live one is a single
+Next.js app (frontend and API) on MongoDB. It closes listings with a job that
+runs every minute and a Redis lock.
 
-## Three time-states
+An earlier version is a separate Fastify service on PostgreSQL with a BullMQ job
+queue. It has the cleaner data model (money as integer kobo), but it is not
+live.
 
-A listing is a window. It's **not-yet-open** while its start time is in the future,
-**orderable** between open and the cutoff, and **closed** once the cutoff passes. The
-read-time guard on every order attempt is the same in both backends — reject a
-too-early order, reject one past the deadline — so no scheduler race can let a late
-order slip through even if a sweep runs late.
+## Three states
 
-## Two ways to close a listing at its cutoff
+A listing is:
 
-This is the interesting divergence. The earlier backend enqueues a **delayed job
-keyed by the listing id** that fires *exactly* at the cutoff, self-deduping via the
-job id. The live app instead runs a **per-minute cron sweep**, wrapping each job in a
-Redis lock so only one instance per tick does the work under horizontal scaling:
+- **Not open yet** while its start time is in the future.
+- **Orderable** between the start time and the cutoff.
+- **Closed** after the cutoff.
+
+Both backends check this on every order attempt. An order that is too early or
+too late is rejected, even if a background job is running late.
+
+## Two ways to close a listing
+
+The earlier backend queues a delayed job, keyed by the listing ID, that fires
+exactly at the cutoff. The job ID prevents duplicates.
+
+The live app runs a job every minute. Each job takes a Redis lock so only one
+server instance does the work:
 
 \`\`\`ts
 const key = \`cron:lock:\${DB_NAME}:\${job}\`;
@@ -1036,34 +1064,40 @@ if (!got) return;
 try { await fn(); } finally { await releaseLock(key, INSTANCE_ID); }
 \`\`\`
 
-Several jobs pass a Lagos timezone as a *load-bearing* argument: cron schedules in
-the server's local time, so on a UTC host the nightly sold-out reset would fire at
-01:00 Lagos and leave sold-out items dark through the first trading hour.
+Several jobs pass the Lagos timezone explicitly. Cron uses the server's local
+time. On a UTC server the nightly sold-out reset would fire at 01:00 Lagos time
+and leave sold-out items hidden for the first hour of trading.
 
-## Cutoff isn't just "stop new orders"
+## After the cutoff
 
-When the window closes, orders the vendor took money for but never confirmed are
-**auto-cancelled and refunded**, and the enforce job's lock deliberately outlives a
-slow batch of refunds so the next tick can't start an overlapping sweep. The
-30-minute pre-cutoff *warning* is subtler: it runs every minute inside a 30-minute
-window, so a naive version sends the same buyer 30 messages. The dedupe is a Redis
-set-if-absent per listing whose expiry outlives the window — the first tick to claim
-it is the only one that notifies, the key is **never released** because expiry *is*
-the reset, and a lost lock (Redis down) yields *no* warning rather than a duplicate,
-the safe direction for a notification that costs money to send.
+When a listing closes, orders the vendor was paid for but never confirmed are
+cancelled and refunded. That job holds its lock long enough to cover a slow
+batch of refunds, so the next run cannot overlap it.
 
-## Money and slots are server-authoritative
+The "30 minutes left" warning needs more care. The job runs every minute inside
+a 30-minute window, so a simple version would send the same buyer 30 messages.
 
-Pricing, item resolution, and add-on ownership are all computed server-side — the
-client sends only ids. Payment runs through Paystack, and the webhook verifies its
-signature on the raw body with a timing-safe compare *before* doing anything, then
-checks idempotency and that the paid amount matches the record. Finite quantity slots
-are guarded separately with atomic Redis reservations that roll back cleanly under
-contention — availability is \`maxQuantity − committed − reserved\`, so two buyers
-racing for the last portion can't both slip past.`,
+The fix is a Redis key per listing, set only if it does not exist, with an
+expiry longer than the window. The first run to set the key sends the message.
+The key is never deleted; it just expires. If Redis is down, no warning is sent.
+That is better than duplicates of a message that costs money.
+
+## Money and stock
+
+The client sends only IDs. Prices, items and add-on ownership are worked out on
+the server.
+
+Payment goes through Paystack. The webhook verifies its signature on the raw
+body with a timing-safe comparison before doing anything else. Then it checks
+whether it has seen this charge before and whether the paid amount matches the
+order.
+
+Limited stock uses atomic Redis reservations. Availability is
+\`maxQuantity − committed − reserved\`, so two buyers cannot both get the last
+portion.`,
   },
 
-  // ─────────────────── Adverta — neutral → published ───────────────────
+  // ─────────────────── Adverta, published ───────────────────
   {
     title: 'One shared API behind web and native',
     slug: 'adverta-monorepo-shared-api',
@@ -1071,36 +1105,36 @@ racing for the last portion can't both slip past.`,
     publishedAt: '2026-07-07T09:00:00.000Z',
     projectSlug: 'adverta',
     excerpt:
-      'Adverta serves a website and a mobile app from one backend, sharing a single contract so that changing the API breaks both clients in the same commit — on purpose.',
+      'Adverta serves a website and a mobile app from one backend. They share one contract, so an API change breaks both clients in the same commit.',
     tags: ['turborepo', 'hono', 'nextjs', 'react-native', 'monorepo', 'marketplace'],
     seo: {
       metaTitle: 'One shared API behind web and native — Adverta',
       metaDescription:
-        'How Adverta serves a Next.js web app and an Expo mobile app from one Hono/Mongoose API in a Turborepo, sharing a Zod contract and a typed client, with explicit-Deny IAM re-resolved per request and atomic budget draws.',
+        'How Adverta serves a Next.js web app and an Expo mobile app from one Hono API in a Turborepo, with shared Zod schemas, permissions loaded on every request, and atomic budget updates.',
     },
-    body: `Adverta is a Nigeria-focused advertising and marketplace product — free listings,
-paid boosts, in-app chat, a campaign builder, and an agency white-label mode —
-fronted by two clients, a Next.js web app and an Expo/React-Native mobile app,
-speaking to exactly one backend. It's a monorepo — everything in one shared codebase —
-and the shared contract is the whole point.
+    body: `Adverta is an advertising and marketplace product for Nigeria. It has free
+listings, paid boosts, in-app chat, a campaign builder and a white-label mode
+for agencies. There are two clients, a Next.js web app and an Expo/React Native
+mobile app, and one backend. Everything is in one monorepo.
 
-## One contract, consumed as TypeScript
+## One contract
 
-Both apps talk to the API through one shared client, and both import the same set of
-Zod schemas that describe every request and response. The packages are consumed as
-**raw TypeScript with no build step**, so a contract change breaks the *compile* of
-both apps in the same commit. There's no "the mobile app is two versions behind the
-endpoint" class of bug, because the endpoint's request schema and the client's input
-type are the *same* object. The mobile client's 401 auto-refresh is de-duped through
-a single in-flight promise, so its single-use rotating refresh token is spent
-exactly once even under a burst of concurrent 401s.
+Both apps call the API through one shared client. Both import the same Zod
+schemas, which describe every request and response.
 
-## Money that can't be double-spent
+The shared packages are plain TypeScript with no build step. A contract change
+breaks the build of both apps in the same commit. The mobile app cannot fall a
+version behind the endpoint, because the endpoint's schema and the client's
+input type are the same object.
 
-Boosts are billing-aware: a campaign has a budget, a spend, and metrics, and
-visibility is a paid, time-bound thing. The load-bearing detail is that a budget
-draw is a single atomic act — the ceiling lives in the query *filter*, so
-check-and-book can't race into an overspend:
+When the mobile app gets several 401 responses at once, it refreshes through one
+shared promise. Its single-use refresh token is used exactly once.
+
+## Budgets that cannot be overspent
+
+A campaign has a budget, a spend and metrics. Spending from the budget is one
+atomic database update. The limit is in the query filter, so two requests cannot
+both pass a check and then both spend:
 
 \`\`\`ts
 const result = await Campaign.findOneAndUpdate(
@@ -1110,32 +1144,34 @@ const result = await Campaign.findOneAndUpdate(
 ).lean<ICampaign>();
 \`\`\`
 
-Attribution is derived server-side and ignores any client-sent campaign id; billing
-fires only on the trusted conversation-start path, keyed on a billing actor id to
-defeat Sybil drain; and totals are always recomputed, never trusted.
+The server decides which campaign a lead belongs to and ignores any campaign ID
+from the client. Billing happens only when a conversation starts, and it is
+keyed on a billing actor ID so fake accounts cannot drain a budget. Totals are
+always recomputed.
 
-## IAM with no roles, and Deny that wins
+## Permissions without roles
 
-Authorization is AWS-flavoured with **no role layer**: a flat \`resource:action\`
-permission catalog, policies of Allow/Deny statements where an explicit **Deny
-always wins**, and groups that bundle policies. The property that makes it
-trustworthy is *when* it runs: a user's effective permissions are **re-resolved from
-the database on every request**, not read from the token (briefly cached; an inactive
-account resolves to the empty set = deny all), so a revocation or deactivation bites
-within seconds.
+There are no roles. There is a flat list of \`resource:action\` permissions.
+Policies are Allow and Deny statements, and an explicit Deny always wins. Groups
+bundle policies.
 
-## Tenancy from the session, never the request
+A user's permissions are loaded from the database on every request, not read
+from the token. They are cached briefly. An inactive account gets no
+permissions. A revoked permission or a deactivated account takes effect within
+seconds.
 
-Agency white-label rides on top. The agency id is taken from the **session**, and a
-caller who merely holds a feature permission still can't reach another tenant — only
-a platform operator may inspect a requested tenant. So holding a "manage clients"
-permission is enough to manage *your* agency's clients and no one else's. One honest
-caveat carried into the writing: "per-operation database/service" describes code
-structure plus application-level IAM — one data-access function and one service file
-per operation — not distinct database credentials.`,
+## The agency comes from the session
+
+Agency white-label sits on top of this. The agency ID comes from the session.
+Someone with a "manage clients" permission can manage their own agency's clients
+and nobody else's. Only a platform operator can look at another tenant.
+
+A note on naming: "per-operation" in this codebase means one data-access
+function and one service file per operation, plus app-level permissions. It does
+not mean separate database credentials.`,
   },
 
-  // ─────────────────── Mogadget — neutral → published ───────────────────
+  // ─────────────────── Mogadget, published ───────────────────
   {
     title: 'A catalog with no cart (on purpose)',
     slug: 'mogadget-catalog-without-cart',
@@ -1143,31 +1179,33 @@ per operation — not distinct database credentials.`,
     publishedAt: '2026-07-06T09:00:00.000Z',
     projectSlug: 'mogadget',
     excerpt:
-      'Mogadget deliberately has no checkout — it hands a ready-to-send message straight to WhatsApp, and measures the tap without ever getting in the way of the sale.',
+      'Mogadget has no checkout. It opens WhatsApp with a ready-to-send message, and it tracks the tap without slowing the sale.',
     tags: ['nextjs', 'mongodb', 'product', 'commerce', 'whatsapp'],
     seo: {
       metaTitle: 'A catalog with no cart (on purpose) — Mogadget',
       metaDescription:
-        'Why Mogadget, a single-owner Lagos gadget catalog, ships without a cart or checkout — a prefilled wa.me deep link, a non-blocking sendBeacon, a TTL click log, and catalog invariants in a pure domain layer.',
+        'Why Mogadget, a Lagos gadget catalog, has no cart or checkout: a prefilled wa.me link, a non-blocking sendBeacon, a click log that expires by itself, and catalog rules checked on every write.',
     },
-    body: `Most catalog apps end at a cart. Mogadget deliberately doesn't — no checkout, no
-online payment, no customer account anywhere. The owner sells through
-WhatsApp and Instagram, so the app's job ends the moment it hands a ready-to-send
-message to the buyer's chat app.
+    body: `Most catalog apps end at a cart. Mogadget has no cart, no checkout, no
+online payment and no customer accounts. The owner sells through WhatsApp and
+Instagram, so the app's job is done when it opens the buyer's chat app with a
+message ready to send.
 
-## The hand-off is the order flow
+## The order flow
 
-Browse → product page → tap "Chat on WhatsApp" or "DM on Instagram" → a deep link
-opens with a prefilled message naming the exact product and price → the rest happens
-in-chat. The whole "checkout" is one pure function that builds a \`wa.me\` link —
-trivially unit-tested, with no database in sight.
+Browse, open a product page, tap "Chat on WhatsApp" or "DM on Instagram". A link
+opens with a message that names the exact product and price. The rest happens in
+the chat.
 
-## Analytics that can't cost you a sale
+The whole "checkout" is one function that builds a \`wa.me\` link. It needs no
+database and is easy to unit-test.
 
-You still want to know which channel a buyer chose — but measuring it must never delay
-the tap. So the client fires the beacon **before** navigation, using
-\`navigator.sendBeacon\` (which survives the page unload) with a keepalive \`fetch\`
-fallback, wrapped so a failure is silent:
+## Tracking that cannot cost a sale
+
+I still want to know which channel a buyer picked. But tracking must never delay
+the tap. The client sends the event before navigating, using
+\`navigator.sendBeacon\` (which survives the page unloading), with a keepalive
+\`fetch\` as a fallback. Any failure is ignored:
 
 \`\`\`ts
 export function fireClickBeacon(slug: string, channel: TClickChannel): void {
@@ -1183,179 +1221,169 @@ export function fireClickBeacon(slug: string, channel: TClickChannel): void {
 }
 \`\`\`
 
-The server keeps the same posture: an atomic counter increment moves first, and only
-then does it *try* to append to an event log — a failure there is logged and
-swallowed. That log auto-retains for 180 days by a database expiry index (no cron to
-forget) and stores only a slug, a channel, and a timestamp — no person, nothing to
-leak.
+The server works the same way. It increments a counter first, then tries to add
+an entry to an event log. If the log write fails, the error is logged and the
+click still succeeds.
 
-## The catalog's rules live in a pure domain layer
+The log keeps entries for 180 days using a database expiry index, so there is no
+cleanup job. Each entry is a product slug, a channel and a timestamp. No
+personal data.
 
-Without a cart, the modelling weight shifts onto the catalog. A **new** item must be
-restockable, carry no grade, and track an integer quantity; a **used** unit must be
-unique, carry a grade, and have no quantity. A single check rejects any
-mixture on every write, and a companion rule auto-hides a restockable listing when its
-quantity hits zero — but never auto-unhides it, because re-listing is a deliberate
-decision, not a side effect.
+## Catalog rules
 
-## An honest footnote
+Without a cart, the catalog data has to be right.
 
-The product doc argued for one admin and no permission framework; the shipped app has
-a full IAM stack, plus passkeys and TOTP — and the doc's own "Historical note" owns
-that pivot rather than pretending the plan held. Dropping the cart didn't drop the
-rigor; it moved it to where a no-cart store needs it — the invariants, the hand-off,
-and analytics that stay out of the way. **39 colocated Vitest specs** guard exactly
-those parts.`,
+- A **new** item can be restocked, has no grade, and has a whole-number
+  quantity.
+- A **used** item is unique, has a grade, and has no quantity.
+
+One check rejects any mix of the two on every write. A restockable listing is
+hidden automatically when its quantity reaches zero. It is never unhidden
+automatically, because putting something back on sale should be a decision.
+
+## A change of plan
+
+The product doc argued for one admin and no permission system. The shipped app
+has full permissions, passkeys and TOTP. The doc has a "Historical note" that
+says so.
+
+39 Vitest files sit next to the code and cover the catalog rules, the chat
+hand-off and the click tracking.`,
   },
 
-  // ─────────────────── Humanz (Exedos / company → draft) ───────────────────
+  // ─────────────────── Humanz (Exedos, draft) ───────────────────
   {
-    title: 'A machine credential that passes your step-up check',
+    title: 'Why API keys are blocked from step-up actions',
     slug: 'humanz-api-key-step-up',
     status: 'draft',
     projectSlug: 'humanz',
     excerpt:
-      'An API key satisfies a two-factor step-up gate by construction — so in Humanz the sensitive surfaces are fenced off from keys entirely, not hidden behind a factor a key can always present.',
+      'A step-up check asks a human for a second factor. An API key has none, so in Humanz keys are blocked from those actions completely.',
     tags: ['typescript', 'fastify', 'security', 'authorization', 'api-keys', 'postgres'],
     seo: {
-      metaTitle: 'A machine credential that passes your step-up check — Humanz',
+      metaTitle: 'Why API keys are blocked from step-up actions — Humanz',
       metaDescription:
-        'Why Humanz enforces API-key authorization structurally off the HTTP method ("the path is the domain"), fails closed on any unclassified route, and fences machine keys off the step-up-gated surfaces they would otherwise pass by construction.',
+        'How Humanz decides API-key access from the URL and HTTP method, refuses anything unclassified, and blocks keys from the actions protected by a second factor.',
     },
-    body: `Humanz is the HR platform at Exedos, and HR data is the kind other systems want to
-read on a schedule: a payroll run, a sister scheduling app, a reporting job. That
-means machine credentials — API keys — and keys are where authorization models often
-go wrong. Here is the shape Humanz settled on, and the one security decision teams
-tend to get backwards.
+    body: `Humanz is the HR platform at Exedos. Other systems want to read HR data on
+a schedule: a payroll run, a scheduling app, a reporting job. That means API
+keys, and API keys are where permission models often go wrong.
 
-## The path is the domain
+## The URL says which data area
 
-A key's grant is not a list of allowed routes. It is a small matrix: five data
-domains — \`employees\`, \`organisation\`, \`access\`, \`audit\`, \`contact\` — each set to
-read-only or read-write. Enforcement reads that matrix off two things the request
-already carries. The domain is the first URL segment after \`/api/admin/\`; the access
-level is the HTTP method — anything that isn't a GET or HEAD needs \`rw\`. Both are
-known before the body is parsed.
+A key's permissions are not a list of routes. They are a small table with five
+data areas (\`employees\`, \`organisation\`, \`access\`, \`audit\`, \`contact\`), each
+set to read-only or read-write.
 
-That is the whole check, and its value is what it makes impossible. You can't ship a
-mutating route that forgot its authorization annotation, because there is no
-annotation — the method *is* the annotation. A new endpoint under a known domain
-inherits the domain's rule for free.
+The check uses two things every request already has. The data area is the first
+URL segment after \`/api/admin/\`. The access level is the HTTP method: anything
+other than GET or HEAD needs \`rw\`. Both are known before the body is parsed.
 
-## Fail closed, or it isn't a security control
+There is no per-route annotation, so nobody can forget one. A new endpoint under
+a known area gets that area's rule automatically.
 
-The check degrades toward *less* access on every input it doesn't understand. A URL
-whose first segment isn't one of the five domains resolves to \`undefined\`; no grant
-contains \`undefined\`, so the route is refused to every key until a human classifies
-it. A grant blob that has been corrupted or half-written parses to the empty set, not
-the full one. The default answer to "is this allowed?" is no, and you have to do work
-to turn it into yes.
+## Unknown means no
 
-## The key that passes your step-up check
+A URL whose first segment is not one of the five areas resolves to \`undefined\`.
+No key has a permission for \`undefined\`, so every key is refused until a person
+classifies the route.
 
-Here is the part worth reusing. Humanz protects its most dangerous admin actions —
-minting credentials, editing pay rates, destructive bulk operations, restoring
-deleted records — with a step-up second factor: a human re-enters an authenticator
-code within a short grace window before the action runs.
+A permission record that is corrupted or half-written is read as empty, not as
+full access.
 
-An API key has no authenticator. So a key *passes step-up by construction*: there is
-no prompt it can fail, because there is nothing to prompt. If you treat a key as "a
-user who happens to be a program," you have granted every automated caller access to
-the exact surfaces the step-up gate was built to slow down.
+## Keys and the step-up check
 
-The fix is not a better prompt. It is a list. Humanz keeps an explicit set of path
-segments that no key may ever touch — the credential, pay, destructive and
-resurrection surfaces — and refuses a key there before the grant matrix is even
-consulted. The convenience of a key (it runs unattended, with no human in the loop)
-is precisely the property that disqualifies it from the actions that most need a
-human in the loop.
+Humanz protects its most dangerous admin actions with a step-up check. Before
+creating credentials, editing pay rates, running destructive bulk operations or
+restoring deleted records, a human must re-enter an authenticator code.
 
-## Why this reads as a general rule
+An API key has no authenticator. There is nothing to prompt, so a key would pass
+straight through. Treating a key like a user would give every automated caller
+access to exactly the actions the step-up check was meant to slow down.
 
-Step-up authentication assumes the thing being stepped up is a person. The moment a
-non-person credential exists, that assumption is a hole, and the honest response is to
-decide *which actions a machine may never take* and enforce it structurally — not to
-pretend the machine can satisfy a human check. Humanz writes that decision down as a
-fenced-off segment list, right next to the grant matrix, where the next person adding
-a route can see it.
+Humanz handles this with a list. It keeps an explicit set of URL segments that
+no key may ever touch: the credential, pay, destructive and restore surfaces. A
+key is refused there before its permission table is even read.
 
-This is a company product on a private repository, so the write-up stays at the
-architecture level and names no secrets.`,
+## The general rule
+
+Step-up authentication assumes the caller is a person. Once non-person
+credentials exist, you have to decide which actions a machine may never take and
+enforce that in code. In Humanz that list sits next to the permission table,
+where the next person adding a route will see it.
+
+This is a company product in a private repository, so this post stays at the
+design level.`,
   },
 
-  // ─────────────────── Squaddy (Exedos / company → draft) ───────────────────
+  // ─────────────────── Squaddy (Exedos, draft) ───────────────────
   {
-    title: 'One decision core: making a race impossible, not unlikely',
+    title: 'Stopping two approvers from applying the same request twice',
     slug: 'squaddy-decision-core',
     status: 'draft',
     projectSlug: 'squaddy',
     excerpt:
-      'Two approvers can act on the same request at once. Squaddy stops a double-apply by anchoring every decision to one compare-and-swap inside the same transaction as its effects — removing the window instead of shrinking it.',
+      'Two approvers can act on the same request at the same moment. Squaddy puts the status change and its effects in one transaction so only one of them takes effect.',
     tags: ['typescript', 'fastify', 'postgres', 'concurrency', 'transactions', 'payroll'],
     seo: {
-      metaTitle: 'One decision core: making a race impossible, not unlikely — Squaddy',
+      metaTitle: 'Stopping two approvers from applying the same request twice — Squaddy',
       metaDescription:
-        'How Squaddy routes every approval through one module whose pending→applied compare-and-swap is the first statement in the same transaction as the decision writes, so a losing racer rolls back and a timesheet correction can never apply twice.',
+        'How Squaddy sends every approval through one module where the pending-to-applied status change is the first statement in the same transaction as the decision, so a timesheet correction cannot apply twice.',
     },
-    body: `Squaddy approves things: a time-off request, a shift swap, a timesheet correction.
-Two different humans can approve the same request at the same instant — an employee's
-approver from the mobile app, an administrator from the back office. If both
-approvals apply, an add-only timesheet correction lands twice and someone's hours
-double. This is a race, and the tempting fixes only make it *less likely*.
+    body: `Squaddy approves things: time off, shift swaps, timesheet corrections. Two
+people can approve the same request at the same moment, for example the
+employee's approver on mobile and an administrator in the back office. If both
+approvals apply, a timesheet correction is added twice and someone's hours
+double.
 
-## The drift that started it
+## How it started
 
-The approver route and the admin panel each used to carry the same payroll
-choreography, written in two idioms. An audit in mid-2026 flagged it as classic
-drift: two copies of one critical decision, destined to disagree. The repair was not
-to synchronise the copies. It was to delete one.
+The approver route and the admin panel each had their own copy of the payroll
+logic, written in two different styles. An audit in mid-2026 flagged it: two
+copies of one important decision will eventually disagree. The fix was to delete
+one copy.
 
-## One module, one invariant
+## One module, one rule
 
-Every path that turns a pending request into a decision now funnels through a single
-module. It owns exactly one rule, and the rule is about ordering inside a
-transaction:
+Every path that turns a pending request into a decision now goes through one
+module. It has one rule.
 
-The status compare-and-swap — flipping the request from \`pending\` to \`applied\` or
-\`denied\` — is the *first* statement in the same database transaction as the
-decision's effects. Not a check before the transaction. Not a flag written after.
-First, and inside.
+The status change from \`pending\` to \`applied\` or \`denied\` is the first
+statement in the database transaction, and the decision's effects are in that
+same transaction.
 
-That ordering is what turns "unlikely" into "impossible." Two deciders race the same
-request; both open a transaction; both try to move \`pending\` to a terminal state. The
-database lets exactly one win the compare-and-swap. The loser's
-\`UPDATE ... WHERE status = 'pending'\` matches zero rows, the module aborts, and
-*everything else it wrote in that transaction rolls back with it*. There is no window
-between "I checked it was pending" and "I wrote the payroll effect," because the check
-and the effects commit or fail as one unit.
+Here is what happens when two people decide the same request. Both open a
+transaction. Both try to change \`pending\` to a final state. The database lets
+one succeed. The other's \`UPDATE ... WHERE status = 'pending'\` matches zero
+rows. The module aborts, and everything else that transaction wrote is rolled
+back.
 
-## The core holds no authorization
+The check and the effects succeed or fail together, so there is no gap between
+"I checked it was pending" and "I wrote the payroll change".
 
-The surprising design choice is what the module leaves out. It performs no permission
-check at all. Whether this caller may approve this request is decided at the route,
-before the core runs; by the time control reaches the decision core, authority is
-settled and the only remaining question is correctness under concurrency. Keeping
-authorization out of the core is what lets both the mobile approver flow and the admin
-panel share it without either one embedding its own access rules inside.
+## No permission checks inside
 
-## Why "impossible" is the right target
+The module does no permission checks. Whether this caller may approve this
+request is decided in the route, before the module runs. That is why the mobile
+approver flow and the admin panel can share it.
 
-You can make a double-apply rare with advisory locks, careful ordering, or an
-optimistic read-then-write. All of them leave a window, and windows get hit at scale
-in exactly the way that corrupts payroll. Anchoring the whole decision to a single
-compare-and-swap that gates the same transaction as its effects removes the window
-instead of shrinking it. The cost is one discipline — the status flip goes first —
-and a team rule that there is one and only one place a request becomes a decision.
+## Why not make the race unlikely instead
 
-For v1 there is a known, accepted limit around it: leave balances don't carry over
-between years. That is a product decision recorded in the same module, not a gap the
-concurrency model hides.
+Advisory locks, careful ordering, or reading and then writing all make a double
+apply rare. They still leave a gap, and at scale the gap gets hit. Here the gap
+does not exist.
 
-This is a company product on a private repository, so the write-up stays at the
-architecture level.`,
+The cost is two rules for the team: the status change goes first, and there is
+only one place where a request becomes a decision.
+
+One known limit in v1: leave balances do not carry over between years. That is a
+product decision recorded in the same module.
+
+This is a company product in a private repository, so this post stays at the
+design level.`,
   },
 
-  // ─────────────────── Aisolver — neutral → published ───────────────────
+  // ─────────────────── Aisolver, published ───────────────────
   {
     title: 'An architecture lint that fails the build',
     slug: 'aisolver-architecture-lint',
@@ -1363,227 +1391,244 @@ architecture level.`,
     publishedAt: '2026-07-13T09:00:00.000Z',
     projectSlug: 'aisolver',
     excerpt:
-      'AISolver is a big AI-agent workspace, and it keeps its own architecture honest with a small script that fails the build the moment a layer boundary is crossed.',
+      'AISolver is a large AI-agent workspace. A small script fails the build whenever code crosses a layer boundary.',
     tags: ['typescript', 'fastify', 'monorepo', 'architecture', 'postgres'],
     seo: {
       metaTitle: 'An architecture lint that fails the build — Aisolver',
       metaDescription:
-        'How AISolver (taskwise-v2) enforces its module boundaries with a zero-dependency arch-check.ts — routes↛routes, lib↛routes, an import-cycle ceiling of 0 via Tarjan SCC, a legacy-path ban, and a raw-fetch allowlist.',
+        'How AISolver enforces its module boundaries with a zero-dependency arch-check.ts: no route-to-route imports, no upward imports, zero import cycles, banned legacy paths, and one wrapper for model API calls.',
     },
-    body: `AISolver (package \`taskwise-v2\`) is easy to undersell as "a rebuilt task manager."
-It's really a collaborative task/project platform with built-in AI agents that act
-on the user's own data — Todoist plus Notion plus a team of assistants that can do
-the work — and the task-manager surface (lists, nested tasks, calendar, alarms) is
-the substrate the agents operate on. A codebase that large needs its layers
-defended, and it defends them with a ~320-line script that isn't allowed to be
-optional.
+    body: `AISolver (package \`taskwise-v2\`) is a task and project platform with
+built-in AI agents that work on the user's own data. The task-manager features
+(lists, nested tasks, calendar, alarms) are what the agents work with. It is a
+large codebase, and a script of about 320 lines keeps its layers separate.
 
-## A lint that fails the build
+## A check that fails the build
 
-\`tools/arch-check.ts\` is a **zero-dependency** boundary guard, run as a script,
-that **exits with an error** on any violation so CI and pre-push both fail. "Please
-don't import the database from the UI layer" is a code-review plea that erodes under
-deadline; a red check does not get tired. It enforces a handful of rules — a route
-can't import another route, a lower layer can't import an upper one, no file may sit
-in an import cycle (the ceiling is literally **0**), banned legacy paths, and a rule
-that every raw call to the model API go through one wrapper — plus a few reports that
-never touch the exit code.
+\`tools/arch-check.ts\` has no dependencies. It runs as a script and exits with
+an error on any violation, so CI and the pre-push hook both fail. A rule that
+only lives in code review gets skipped under deadline. A failing build does not.
 
-## The cycle rule, and why dynamic \`import()\` is not an edge
+It enforces these rules:
 
-The cycle rule builds the full internal import graph, runs a cycle-detection pass
-(iterative, to avoid a stack overflow on a deep graph), and fails if any file sits
-in a cycle. The ceiling is **0**, and a comment logs the burn-down as the cuts
-landed: \`106 → 43 → 13 → 10 → 0\`.
+- A route cannot import another route.
+- A lower layer cannot import an upper one.
+- No file may be part of an import cycle. The limit is 0.
+- Old legacy paths are banned.
+- Every raw call to the model API must go through one wrapper.
 
-Only **static** imports count. That's deliberate: a dynamic \`import()\` defers to
-runtime, so it creates no module load-order hazard — the *actual* thing an import
-cycle threatens — which makes it the sanctioned way to break a static cycle. (The
-legacy-path and raw-call guards do scan every import kind, because a rename or a
-forbidden call is wrong however it's spelled.)
+It also prints a few reports that do not affect the exit code.
 
-## Two exceptions that keep the rules honest
+## The cycle rule
 
-A blanket "no route imports a route" rule fights a legitimate refactor — splitting a
-giant route file into a co-located subtree of smaller modules — so the check permits
-exactly two edges: a sibling within the same module directory, and the thin composer
-file importing its own module. And the model-API rule isn't generic architecture but
-a product invariant: every non-streaming model call must go through one resilient
-wrapper (credit accounting, retries, telemetry), so any file hitting the model's
-messages endpoint that isn't one of a few intentional exceptions is a violation, each
-documented inline with *why* it's exempt.
+The script builds the full internal import graph, looks for cycles (with a loop,
+not recursion, so a deep graph cannot overflow the stack), and fails if any file
+is in one. A comment records how the count came down:
+\`106 → 43 → 13 → 10 → 0\`.
 
-## Visibility without gating
+Only static imports count. A dynamic \`import()\` runs later, so it cannot cause
+the load-order problem that makes cycles dangerous. It is the approved way to
+break a static cycle.
 
-A few reports run every check but never fail it: a summary of cycles, a list of
-oversized files (split candidates), and a report of cycles that only exist once
-dynamic imports are counted — real layering debt the static-only ceiling makes
-invisible. The header is candid that it's the *interim* guard until a fuller module
-structure lands, at which point it's swapped for an off-the-shelf tool. Encoding the
-layering as an executable check is how the structure defends itself instead of
-relying on everyone remembering the plan.`,
+The legacy-path and raw-call rules check every kind of import.
+
+## Two exceptions
+
+A strict "no route imports a route" rule would block a reasonable refactor:
+splitting one huge route file into smaller files in the same folder. So the
+check allows two cases: a file importing a sibling in the same module folder,
+and the thin composer file importing its own module.
+
+The model-API rule is a product rule. Every non-streaming model call must go
+through one wrapper that handles credit accounting, retries and telemetry. Any
+other file that calls the model's messages endpoint is a violation, apart from a
+few exceptions that each have a comment explaining why.
+
+## Reports that do not fail the build
+
+A few reports run every time: a summary of cycles, a list of oversized files
+that could be split, and a list of cycles that only appear when dynamic imports
+are counted.
+
+The script's header says it is a temporary guard. When a fuller module structure
+is in place, it will be replaced by an off-the-shelf tool.`,
   },
 
-  // ─────────────────── Fivestick — neutral → published ───────────────────
+  // ─────────────────── Fivestick, published ───────────────────
   {
-    title: 'When a static site is the correct amount of engineering',
+    title: 'When a static site is enough',
     slug: 'fivestick-static-landing',
     status: 'published',
     publishedAt: '2026-07-05T09:00:00.000Z',
     projectSlug: 'fivestick',
     excerpt:
-      'Fivestick is a marketing site for an AI automation consultancy, and building it as plain static content — no backend at all — is the entire design decision.',
+      'Fivestick is a marketing site for an AI automation consultancy. It is static content with no backend, because that is all it needs.',
     tags: ['nextjs', 'tailwind', 'static', 'marketing'],
     seo: {
-      metaTitle: 'When a static site is the correct amount of engineering',
+      metaTitle: 'When a static site is enough',
       metaDescription:
-        'Why Fivestick, a consultancy landing site, ships as static Next.js content with Tailwind v4 CSS-first and hand-written components — and why, precisely, it is not a hard static export.',
+        'Why Fivestick, a consultancy landing site, is static Next.js content with Tailwind v4 and hand-written components, and why it is not a static export.',
     },
-    body: `Fivestick is the landing site for an AI automation consultancy, and its primary job
-is to send a visitor to a WhatsApp chat or a free 30-minute audit call. Building it
-as static content — not as an application — is the whole design decision.
+    body: `Fivestick is the landing site for an AI automation consultancy. Its job is
+to send a visitor to a WhatsApp chat or a free 30-minute audit call. I built it
+as static content, not as an application.
 
-## Match the tool to the job
+## What the page needs
 
-A marketing page has a narrow, honest mandate: load fast, read clearly, convert.
-None of that needs a database, a session, or a server round-trip. Fivestick has **no
-backend at all** — no API routes, no server actions, no external fetches. It's
-Next.js rendering the page at build time, with exactly **one** interactive piece: a
-dependency-free SVG animation. Conversion is offloaded to a third party (a WhatsApp
-link), which removes an entire category of runtime failure by simply not having a
-runtime to fail.
+A marketing page has to load fast, read clearly, and get people to click. None
+of that needs a database, a session, or a server request.
 
-## Static content, stated precisely
+Fivestick has no backend: no API routes, no server actions, no external fetches.
+Next.js renders the page at build time. The one interactive piece is an SVG
+animation with no dependencies. Leads go to a WhatsApp link, so there is no
+server code that can fail.
 
-One honest nuance: this is static *content*, not a hard static export. The README
-calls it "statically rendered," and it is — but the Next config carries **no
-\`output: 'export'\`**, so the build is a standard Next.js server bundle that assumes
-a Node runtime, not an exported \`/out\` directory. Saying so keeps the claim
-accurate. Styling is Tailwind v4, CSS-first, with no config file; shadcn was
-*scaffolded* but no UI components were ever generated — the page is hand-written
-Tailwind.
+## Static content, not a static export
 
-## Restraint as a skill
+The README calls the site "statically rendered", and it is. But the Next config
+does not set \`output: 'export'\`. The build is a normal Next.js server bundle
+that expects a Node runtime, not an exported \`/out\` folder.
 
-Recognising that this problem is a document, not an application, is a design decision
-worth naming: the right amount of engineering is sometimes noticeably less than you're
-capable of, and knowing where that line sits is its own kind of experience.`,
+Styling is Tailwind v4 with no config file. shadcn was set up, but no UI
+components were ever generated. The page is hand-written Tailwind.
+
+## Knowing when to stop
+
+This project is a document, not an application. Building less than I could have
+was the right call.`,
   },
 
-  // ─────────────── AiSolver CRM — neutral → published ───────────────
+  // ─────────────── AiSolver CRM, published ───────────────
   {
-    title: 'An open-web enrichment crawler that behaves itself',
+    title: 'A lead enrichment crawler that follows the rules',
     slug: 'aisolver-crm-open-web-enrichment',
     status: 'published',
     publishedAt: '2026-10-13T09:00:00.000Z',
     projectSlug: 'aisolver-crm',
     excerpt:
-      'AiSolver CRM enriches leads from the open web, and the whole feature is built around one idea: take only what a well-behaved bot may, and record where every fact came from.',
+      'AiSolver CRM fills in lead details from the public web. The crawler only takes what a bot is allowed to take and records where every fact came from.',
     tags: ['typescript', 'fastify', 'postgres', 'crawler', 'ssrf', 'gdpr'],
     seo: {
-      metaTitle: 'An open-web enrichment crawler that behaves itself — AiSolver CRM',
+      metaTitle: 'A lead enrichment crawler that follows the rules — AiSolver CRM',
       metaDescription:
-        'How AiSolver CRM enriches leads from the open web: an SSRF guard that rejects private targets before any fetch, robots.txt and per-domain rate limits, dormant-until-keyed providers, and provenance rows backed by object storage.',
+        'How AiSolver CRM enriches leads from the public web: an SSRF guard that rejects private addresses before fetching, robots.txt and per-domain rate limits, providers that stay off until configured, and a source record for every fact.',
     },
-    body: `AiSolver CRM enriches sales leads from the open web. The engineering interest is
-not the fetching — it's everything built around it to keep the feature polite,
-safe and auditable. It runs as a BullMQ worker beside the API, and three rules
-shape it: take only what a well-behaved bot may, never let a crawl reach somewhere
-it shouldn't, and record where every fact came from.
+    body: `AiSolver CRM fills in sales lead details from the public web. Fetching a
+page is easy. Most of the work went into making the crawler safe, well-behaved
+and traceable. It runs as a BullMQ worker next to the API and follows three
+rules:
+
+1. Take only what a bot is allowed to take.
+2. Never fetch from somewhere it should not reach.
+3. Record where every fact came from.
 
 ## The SSRF guard runs before the fetch
 
-A lead can carry an attacker-influenced URL, so "fetch this page" is a server-side
-request forgery risk by default. The crawler resolves each target and checks the
-resolved address *before* opening a connection, rejecting private, loopback and
-link-local ranges in both IPv4 and IPv6 — \`127.0.0.0/8\`, \`10/8\`, \`172.16/12\`,
-\`192.168/16\`, \`169.254/16\`, \`0.0.0.0/8\` and their v6 equivalents. An unparseable
-address is treated as unsafe. Only then does it fetch, over plain \`GET\`, with a
-10-second timeout, a 2 MiB body cap and a small redirect bound.
+A lead can contain a URL an attacker chose. Fetching it blindly is a server-side
+request forgery (SSRF) risk: the attacker could point the crawler at an internal
+address.
 
-## Polite by construction
+The crawler resolves each target and checks the resolved address before opening
+a connection. It rejects private, loopback and link-local ranges in IPv4 and
+IPv6: \`127.0.0.0/8\`, \`10/8\`, \`172.16/12\`, \`192.168/16\`, \`169.254/16\`,
+\`0.0.0.0/8\` and the IPv6 equivalents. An address it cannot parse is treated as
+unsafe.
 
-The crawler reads and honours \`robots.txt\` per origin, including \`crawl-delay\`,
-rate-limits requests to the same host, and sends a declared bot user-agent. There
-is no headless browser, no cookies or login, and no anti-bot evasion; gated
-platforms are reached only through a public OpenGraph card or a licensed provider,
-never by scraping behind a login. Paid providers (Brave, Tavily, PDL, Apollo) stay
-dormant until their API key is set — ask for one that isn't configured and the
-answer is a flat \`400 provider_not_configured\` rather than a half-working call.
+Then it fetches with a plain \`GET\`, a 10-second timeout, a 2 MiB size limit and
+a small limit on redirects.
 
-## Provenance, so nothing is a mystery fact
+## Following the rules for bots
 
-Enrichment writes to two places and folds only a few fields into the lead. Each
-discovered record becomes an \`enrichment_sources\` row holding the provider, the
-\`source_url\` and \`fetched_at\`, and the untouched fetched page is kept in object
-storage, referenced by key. The lead carries only the merged business fields —
-name, company, email, phone, title — and no raw payload. So every value on a lead
-can be traced back to the page it came from, and a field can be re-derived without
-crawling again.
+The crawler reads and follows \`robots.txt\` for each site, including
+\`crawl-delay\`. It rate-limits requests to the same host and sends a user-agent
+that says it is a bot.
 
-## Erasure is an endpoint, not a promise
+It uses no headless browser, no cookies or login, and no anti-bot tricks.
+Platforms behind a login are reached only through a public OpenGraph card or a
+licensed provider.
 
-The data is business-contact only, on a stated legitimate-interest basis, so
-deletion has to be real. \`DELETE /api/leads/:id/enrichment\` hard-deletes that lead's
-provenance rows and writes an audit entry recording how many it removed; for a full
-right-to-erasure response you pair it with deleting the lead itself, so the merged
-fields and their sources both go. The politeness, the guard and the provenance are
-the feature — the fetch is the easy part.`,
+Paid providers (Brave, Tavily, PDL, Apollo) stay off until their API key is set.
+Asking for one that is not configured returns \`400 provider_not_configured\`.
+
+## Every fact has a source
+
+Each discovered record becomes an \`enrichment_sources\` row with the provider,
+the \`source_url\` and \`fetched_at\`. The original fetched page is kept in object
+storage.
+
+The lead gets only the merged business fields: name, company, email, phone and
+title. Every value on a lead can be traced back to the page it came from, and a
+field can be worked out again without another crawl.
+
+## Deletion
+
+The data is business-contact only, processed on a stated legitimate-interest
+basis. So deletion has to work.
+
+\`DELETE /api/leads/:id/enrichment\` permanently deletes that lead's source rows
+and writes an audit entry with the number removed. For a full erasure request,
+the lead is deleted too, so the merged fields and their sources are both gone.`,
   },
 
-  // ─────────────────── Maitura — neutral → published ───────────────────
+  // ─────────────────── Maitura, published ───────────────────
   {
-    title: 'Kobo, a single-writer ledger, and a test that forbids drift',
+    title: 'How Maitura keeps its money correct',
     slug: 'maitura-ledger-projection-invariant',
     status: 'published',
     publishedAt: '2026-10-13T09:00:00.000Z',
     projectSlug: 'maitura',
     excerpt:
-      'Maitura is a parcel-courier marketplace whose money path rests on three decisions: integer kobo everywhere, one module that may write the ledger, and a property test that forbids the wallet from drifting.',
+      'Maitura is a parcel delivery marketplace. Its money handling rests on three decisions: integer kobo everywhere, one module that writes the ledger, and a test that stops the wallet from disagreeing with it.',
     tags: ['go', 'mongodb', 'ledger', 'event-sourcing', 'property-testing', 'fintech'],
     seo: {
-      metaTitle: 'Kobo, a single-writer ledger, and a test that forbids drift — Maitura',
+      metaTitle: 'How Maitura keeps its money correct',
       metaDescription:
-        'How Maitura keeps money trustworthy in a Go modular monolith: integer kobo with a visible suffix, a ledger that is the only monetary writer, a wallet projection over it, a transactional outbox, and a rapid property test that the projection cannot drift from the journal.',
+        'How Maitura handles money in a Go application: integer kobo with a visible suffix, a ledger that is the only writer, a wallet calculated from it, a transactional outbox, and a property test that the two never disagree.',
     },
-    body: `Maitura is a Nigerian parcel-courier marketplace — the customer names a price and
-riders bid — built as a Go modular monolith. The part worth writing about is the
-money path, because a marketplace that holds escrow and pays out riders cannot let
-its books disagree with themselves.
+    body: `Maitura is a parcel-courier marketplace for Nigeria, built as one Go
+application. The customer names a price and riders bid. It holds money in escrow
+and pays riders, so its books have to be right.
 
-## Kobo, and a suffix that catches floats
+## Kobo, with a suffix
 
-Every monetary field is an integer in kobo (a hundredth of a naira), and every one
-carries a \`Kobo\` suffix in its name. The point is reviewability: a float where
-money belongs is visible on sight in a diff, because it won't end in \`Kobo\`.
-Integer-only money never accrues the rounding error that floats do.
+Every money field is an integer in kobo (one hundredth of a naira). Every such
+field has a name ending in \`Kobo\`.
 
-## One writer, and a projection over it
+This makes code review easier. A float used for money stands out in a diff
+because its name will not end in \`Kobo\`. Integers also avoid the rounding
+errors floats have.
 
-The \`ledger\` module is the only module permitted to write a monetary entry. The
-\`wallet\` is not a second source of truth — it is a projection computed from the
-ledger's journal. That is the same single-writer discipline that keeps Settleo's
-balances trustworthy: when exactly one thing may move money, a balance is something
-you can reason about rather than reconcile.
+## One writer
 
-## A property test named for its invariant
+The \`ledger\` module is the only module allowed to write a money entry. The
+\`wallet\` is not a second record of balances. It is calculated from the ledger's
+journal.
 
-The risk with a projection is that it drifts from the thing it projects. Maitura
-pins that down with a property test — generated inputs under \`rapid\` — named for
-exactly what it forbids: the projection cannot drift from the journal. Whatever
-sequence of entries the test throws at the ledger, replaying them into the wallet
-projection has to land on the same balance the journal implies. A named invariant
-beats a comment; it fails the build the day the two diverge.
+Settleo uses the same rule. When only one thing can move money, there is one
+place to look to know a balance.
 
-## Why nothing gets lost between modules
+## A test that the wallet matches the ledger
 
-Modules don't read each other's collections — a module calls another's application
-layer through a port or consumes its events. Events travel over Redis Streams behind
-a transactional outbox: a state change and its event commit in a single MongoDB
-transaction into the module's collections plus an \`outbox\`, and a separate relay
-publishes them. So nothing is emitted for a write that didn't commit, nothing
-committed is lost, and consumers are idempotent by event id. For money, "the payout
-happened but the event didn't" is the bug you most need to make impossible, and the
-outbox is how.`,
+The risk with a calculated view is that it slowly stops matching its source.
+Maitura has a property test for this, using \`rapid\` to generate inputs.
+Whatever sequence of entries the test produces, replaying them into the wallet
+must give the same balance as the journal.
+
+The test is named after the rule it checks, and it fails the build the day the
+two disagree.
+
+## Nothing lost between modules
+
+Modules do not read each other's collections. A module calls another through an
+interface or listens for its events.
+
+Events go over Redis Streams using a transactional outbox. A state change and
+its event are saved in one MongoDB transaction, in the module's collections and
+an \`outbox\` collection. A separate relay publishes the events.
+
+So no event is sent for a write that did not commit, and no committed write
+loses its event. Consumers skip events they have already handled. For money,
+"the payout happened but the event did not" is the bug that matters most, and
+the outbox prevents it.`,
   },
 ];

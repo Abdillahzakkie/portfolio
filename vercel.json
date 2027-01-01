@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm build"
+  "buildCommand": "if [ \"$SEED_ON_BUILD\" = \"1\" ]; then pnpm seed; fi && pnpm build"
 }

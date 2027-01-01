@@ -18,7 +18,7 @@ const SITE_URL = (
 
 const FEED_TITLE = 'Abdullah Zakariyya — Writing';
 const FEED_DESCRIPTION =
-  'Engineering notes across Web3, Security, and Commerce projects.';
+  'Notes on how my projects were built.';
 
 /** Escape the five XML-significant characters so content can't break the feed. */
 function escapeXml(value: string): string {
