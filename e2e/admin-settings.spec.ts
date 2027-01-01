@@ -42,6 +42,10 @@ async function fillIfPresent(page: Page, testId: string, value: string) {
   return false;
 }
 
+// The login limiter allows 10 attempts a minute per client IP, and the whole suite
+// signs in more often than that. Give this file its own client IP.
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.1' } });
+
 test.afterAll(async () => {
   const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
   // Log in with whatever the password currently is, then restore the original.
@@ -126,6 +130,7 @@ test.describe('admin settings', () => {
 
     await fillIfPresent(page, 'settings-current-password', 'definitely-not-the-password');
     await fillIfPresent(page, 'settings-new-password', 'BrandNewPass!123');
+    await page.fill('#settings-confirm-password', 'BrandNewPass!123');
 
     const resP = page.waitForResponse(
       (r) => r.url().includes('/api/settings/password') && r.request().method() === 'POST',
@@ -134,7 +139,8 @@ test.describe('admin settings', () => {
     const res = await resP;
     // Generic 401 — the UI must NOT reveal which field was wrong.
     expect(res.status()).toBe(401);
-    await expect(page.getByRole('alert')).toBeVisible();
+    // Next's route announcer is a second, empty role="alert" element.
+    await expect(page.getByRole('alert').filter({ hasText: /check your current password/i })).toBeVisible();
 
     // Proof it did not change: the ORIGINAL password still logs in.
     const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
@@ -152,6 +158,7 @@ test.describe('admin settings', () => {
     const nextPassword = `Rotated!${Date.now()}`;
     await fillIfPresent(page, 'settings-current-password', currentPassword);
     await fillIfPresent(page, 'settings-new-password', nextPassword);
+    await page.fill('#settings-confirm-password', nextPassword);
 
     const resP = page.waitForResponse(
       (r) => r.url().includes('/api/settings/password') && r.request().method() === 'POST',
