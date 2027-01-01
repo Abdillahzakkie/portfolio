@@ -121,11 +121,9 @@ Security=danger, Web3=info) so the palette stays 4 hues, not 8.
 ## 3. Typography
 
 **Fonts (self-hosted at build via `next/font` — NO runtime CDN, satisfies the
-self-contained constraint).** `next/font/google` downloads + inlines the font
-files at build time and serves them from the app origin; nothing is fetched from
-fonts.googleapis.com at runtime. If the owner prefers zero build-time fetch,
-swap to `next/font/local` with the `.woff2` files committed under
-`src/app/fonts/` (devops decides — flagged in HANDOFF).
+self-contained constraint).** `next/font/local` serves the `.woff2` files
+committed under `src/app/fonts/` (latin subset, SIL OFL) from the app origin;
+nothing is fetched from Google at build time or at runtime.
 
 | Role | Family | Fallback stack | Weights |
 |---|---|---|---|

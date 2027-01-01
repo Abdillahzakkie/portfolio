@@ -46,6 +46,10 @@ async function selectIfPresent(page: Page, testId: string, value: string) {
   if (await el.count()) await el.first().selectOption(value).catch(() => {});
 }
 
+// The login limiter allows 10 attempts a minute per client IP, and the whole suite
+// signs in more often than that. Give this file its own client IP.
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.2' } });
+
 test.afterAll(async () => {
   if (createdIds.length === 0) return;
   const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
@@ -180,9 +184,8 @@ test.describe('admin projects', () => {
 
     // The blocked delete surfaces as an error toast (role="alert") mentioning the
     // linked posts — the project is NOT removed.
-    const alert = page.getByRole('alert');
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText(/post/i);
+    // Filtered because Next's route announcer is a second, empty role="alert" element.
+    await expect(page.getByRole('alert').filter({ hasText: /post/i })).toBeVisible();
     await page.goto('/admin/projects');
     await expect(page.getByText(LINKED_PROJECT_SLUG, { exact: false }).first()).toBeVisible();
   });

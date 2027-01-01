@@ -1,31 +1,40 @@
 import type { Metadata, Viewport } from 'next';
-import { Space_Grotesk, Inter, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import { getSiteSettings } from '@/server/services';
 import './globals.css';
 
 /**
- * Root layout — owns <html>, self-hosted fonts (build-time via next/font/google,
- * no runtime CDN), the global token stylesheet, and the pre-hydration theme
+ * Root layout — owns <html>, self-hosted fonts (committed in ./fonts, so the
+ * build needs no network), the global token stylesheet, and the pre-hydration theme
  * script that sets `.dark` before first paint to avoid FOUC (tokens §7).
  */
 
-const display = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['500', '700'],
+// Each file is a variable font (Google's latin subset). The weights are listed one
+// by one, not as a range, so an unlisted weight still snaps to the nearest of them.
+const display = localFont({
+  src: [
+    { path: './fonts/space-grotesk-latin.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/space-grotesk-latin.woff2', weight: '700', style: 'normal' },
+  ],
   variable: '--font-display',
   display: 'swap',
 });
 
-const body = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const body = localFont({
+  src: [
+    { path: './fonts/inter-latin.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/inter-latin.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/inter-latin.woff2', weight: '600', style: 'normal' },
+  ],
   variable: '--font-body',
   display: 'swap',
 });
 
-const mono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '600'],
+const mono = localFont({
+  src: [
+    { path: './fonts/jetbrains-mono-latin.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/jetbrains-mono-latin.woff2', weight: '600', style: 'normal' },
+  ],
   variable: '--font-mono',
   display: 'swap',
 });

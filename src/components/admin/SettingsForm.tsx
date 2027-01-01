@@ -108,14 +108,10 @@ export function SettingsForm({ initial }: { initial: SettingsInitial }) {
       setNewPassword('');
       setConfirmNewPassword('');
       show('success', 'Password updated.');
-    } catch (err) {
-      const status = (err as ApiError).status;
-      // Keep entered values on error; never reveal which field was wrong.
-      if (status === 401) {
-        show('error', 'Session expired — please sign in again.');
-      } else {
-        show('error', "Couldn't update password. Check your current password and try again.");
-      }
+    } catch {
+      // Keep entered values. The API answers 401 for both a wrong current password and
+      // an expired session, so the message covers both.
+      show('error', "Couldn't update password. Check your current password, or sign in again if your session expired.");
     } finally {
       setSavingPassword(false);
     }

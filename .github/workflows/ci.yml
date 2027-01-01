@@ -14,6 +14,9 @@ jobs:
   verify:
     name: install · typecheck · lint · test · build
     runs-on: ubuntu-latest
+    env:
+      # Throwaway. The seed creates the admin with it and the e2e specs log in with it.
+      SEED_ADMIN_PASSWORD: ci-only-admin-password
     # The unit tests expect Mongo on localhost:27018 (see vitest.config.ts).
     services:
       mongo:
@@ -71,3 +74,13 @@ jobs:
       - name: Build
         if: steps.app.outputs.ready == 'true'
         run: pnpm build
+
+      - name: Seed database
+        run: pnpm seed
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Hard gate. Drives `next start` on the build above (see playwright.config.ts).
+      - name: E2E tests
+        run: pnpm test:e2e --trace off
