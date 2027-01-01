@@ -90,8 +90,10 @@ async function loadSiteSettingsFromDb(): Promise<ISiteSettings> {
 /** Cross-request cached read, tagged so the write path can revalidate it. */
 const loadSiteSettingsCached = unstable_cache(
   loadSiteSettingsFromDb,
-  ['site-settings'],
-  { tags: [SITE_SETTINGS_TAG] },
+  ['site-settings-v2'],
+  // Hourly expiry so a change made outside the admin (e.g. the seed) still shows up;
+  // Vercel keeps this cache across deployments.
+  { tags: [SITE_SETTINGS_TAG], revalidate: 3600 },
 );
 
 /**
